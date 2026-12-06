@@ -105,6 +105,18 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
+.actions {
+  margin: 0 0 var(--space-4);
+  color: var(--muted);
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  color: var(--accent);
+}
+
 .tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));

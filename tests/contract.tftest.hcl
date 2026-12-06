@@ -117,6 +117,23 @@ run "edge_serves_the_page_with_security_headers" {
   }
 }
 
+run "serves_every_page_file_with_its_content_type" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = toset(keys(aws_s3_object.site)) == toset(["404.html", "app.js", "index.html", "pkce.js", "style.css", "token.js", "urls.js"])
+    error_message = "Every html, js and css file in web/ is uploaded, and nothing from web/tests."
+  }
+  assert {
+    condition     = aws_s3_object.site["app.js"].content_type == "text/javascript; charset=utf-8" && aws_s3_object.site["style.css"].content_type == "text/css; charset=utf-8"
+    error_message = "Scripts and styles carry the content types a browser requires for modules."
+  }
+}
+
 run "mta_sts_policy_lists_every_mx_host" {
   command = plan
   providers = {

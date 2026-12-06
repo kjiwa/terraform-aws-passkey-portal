@@ -7,7 +7,7 @@ One `users` map creates the Cognito accounts. A person signs in at the domain's 
 ## What it builds
 
 - A Cognito user pool on the Essentials tier. Only administrators create accounts, passkeys require user verification, and the invitation goes to `<handle>@<domain>`.
-- A public app client using the authorization code flow with PKCE. The page keeps its ID token in `sessionStorage` and exchanges the code directly, so there is no backend. The page links to apps and gates nothing secret.
+- A public app client using the authorization code flow with PKCE. Managed login prompts for a passkey only at sign-up, so the signed-in page links to its passkey page for accounts an administrator created. The page keeps its ID token in `sessionStorage` and exchanges the code directly, so there is no backend. The page links to apps and gates nothing secret.
 - A private S3 bucket behind CloudFront with origin access control, HSTS, a strict CSP and TLS 1.2 or later.
 - One ACM certificate in us-east-1 for the apex, `auth.` and `mta-sts.`.
 - An MTA-STS policy at `https://mta-sts.<domain>/.well-known/mta-sts.txt`. Publish the `_mta-sts` and `_smtp._tls` TXT records from the `dns_records` output.
@@ -48,7 +48,7 @@ See [examples/minimal](examples/minimal).
 
 The certificate, the distribution and the Cognito domain each wait on a DNS record that only exists after the step before it, so the first apply runs in stages. Publish the records from `dns_records` between them.
 
-1. Apply `aws_acm_certificate.this`, then publish the validation records.
+1. Apply `aws_acm_certificate.this`, then publish the validation records. A targeted apply does not write outputs, so read them with `aws acm describe-certificate --region us-east-1`.
 2. Apply `aws_acm_certificate_validation.this`, `aws_cloudfront_distribution.this`, `aws_s3_bucket_policy.this`, `aws_s3_object.site` and `aws_s3_object.mta_sts_policy`, then publish the apex and `mta-sts` CNAMEs and the two TXT records. Cognito requires the parent domain to resolve before it accepts a custom domain.
 3. Apply everything, then publish the `auth` CNAME.
 

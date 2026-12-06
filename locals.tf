@@ -15,15 +15,16 @@ locals {
   # The id changes with the policy, which tells senders to refetch it.
   mta_sts_id = substr(sha256(local.mta_sts_policy), 0, 16)
 
-  # Served from web/ as written; every file needs its content type because S3
-  # does not guess one.
+  # S3 does not guess content types. Every html, js and css file at the top of
+  # web/ is served as written; tests/ and package.json are not.
+  content_types = {
+    html = "text/html; charset=utf-8"
+    css  = "text/css; charset=utf-8"
+    js   = "text/javascript; charset=utf-8"
+  }
   site_files = {
-    "index.html" = "text/html; charset=utf-8"
-    "404.html"   = "text/html; charset=utf-8"
-    "style.css"  = "text/css; charset=utf-8"
-    "app.js"     = "text/javascript; charset=utf-8"
-    "pkce.js"    = "text/javascript; charset=utf-8"
-    "token.js"   = "text/javascript; charset=utf-8"
+    for file in fileset("${path.module}/web", "*.{${join(",", keys(local.content_types))}}") :
+    file => local.content_types[reverse(split(".", file))[0]]
   }
 
   csp = join("; ", [
