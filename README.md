@@ -46,11 +46,21 @@ See [examples/minimal](examples/minimal).
 
 ## People
 
-Set `people` to build a backend that creates and manages people without Terraform: an `admins` Cognito group, an HTTP API with a JWT authorizer for the portal's client, a Lambda function behind it at `/api/*` on the apex, and the Migadu API key in SSM at `/<domain>/migadu-token`. The key is written with a write-only argument, so it never enters state; pass it as the ephemeral `migadu_token` and raise `migadu_token_version` to rotate it. Mailbox passwords are generated and kept in SSM under `/<domain>/mail/`. The function can also be invoked directly with `aws lambda invoke` using the `people_function_name` output, which is how the first administrator is created.
+Set `people` to build a backend that creates and manages people without Terraform: an `admins` Cognito group, an HTTP API with a JWT authorizer for the portal's client, a Lambda function behind it at `/api/*` on the apex, and the Migadu API key in SSM at `/<domain>/migadu-token`. Each person is a Cognito user and a Migadu mailbox with the same handle. The Cognito email is a recovery address, not the mailbox address. App clients from `oidc_clients` cannot read it, so it never reaches an app's tokens.
 
-A person's Cognito email is a recovery address, not the mailbox address. App clients from `oidc_clients` cannot read it, so it never reaches an app's tokens. The API never answers 403, because the distribution maps every 403 to the 404 page.
+Bootstrap: after the apply, create the first administrator.
 
-Upgrading from 0.4.x: `users` is gone. A `removed` block keeps the existing Cognito users in the pool.
+```sh
+scripts/people.sh --function "$(terraform output -raw people_function_name)" add <handle> <recovery-email> --admin
+```
+
+Invitations go to the recovery address. The person chooses one portal password and may add a passkey. Every later person is added the same way, from the People view in the portal (administrators only) or with the script. The script runs `aws lambda invoke` as the caller, so it needs lambda:InvokeFunction and the caller's own `AWS_PROFILE` and `AWS_REGION`; `PEOPLE_FUNCTION` replaces `--function`. Its commands are `list`, `add`, `resend`, `reset`, `disable`, `enable`, `grant-admin`, `revoke-admin` and `delete`.
+
+Each person gets a generated mailbox password, kept in SSM under `/<domain>/mail/<handle>`. Nobody chooses or types it. The account page shows it, and single sign-on webmail uses it. Only that page shows it; the console and the script never accept or print one. Disabling a person replaces it and signs them out. The API never answers 403, because the distribution maps every 403 to the 404 page.
+
+`delete` removes the Cognito user, the mailbox and the stored password, and refuses while an alias delivers to the mailbox or when the person is the last administrator. It does not cover CryptPad team membership: remove the person from teams in CryptPad.
+
+`migadu_token` is ephemeral and written with a write-only argument, so it never enters state. Raise `migadu_token_version` to rotate it.
 
 ## First apply
 
@@ -78,6 +88,7 @@ Managed login accepts a logo only with explicit settings, so it keeps Cognito's 
 terraform init -backend=false && terraform test
 node --test 'web/tests/*.test.js'
 node --test 'lambda/tests/*.test.mjs'
+sh scripts/tests/run.sh
 ```
 
 <!-- BEGIN_TF_DOCS -->
