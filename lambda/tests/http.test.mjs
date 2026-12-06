@@ -241,3 +241,48 @@ test("a generated password appears only in the mail-password success body", asyn
   assert.equal(leaks(rotated.body).length, 1);
   assert.ok(world.logs.length > 0);
 });
+
+test("a disabled person's still-valid token is refused with 401 account_disabled", async () => {
+  const world = seeded();
+  world.users.get("ada").Enabled = false;
+  world.users.get("root").Enabled = false;
+  const calls = [
+    ["GET", "/api/me", memberClaims("ada")],
+    ["GET", "/api/me/mail-password", memberClaims("ada")],
+    ["POST", "/api/me/mail-password", memberClaims("ada")],
+    ["GET", "/api/people", adminClaims("root")],
+    ["POST", "/api/people/bob/disable", adminClaims("root")],
+  ];
+  for (const [method, path, claims] of calls) {
+    const response = await world.http(method, path, { claims });
+    assert.equal(response.statusCode, 401, `${method} ${path}`);
+    assert.equal(body(response).error.code, "account_disabled");
+  }
+  assert.equal(world.mailboxWrites.length, 0);
+  assert.equal(world.users.get("bob").Enabled, true);
+});
+
+test("a deleted person's still-valid token is refused with 401 account_disabled, not a 404", async () => {
+  const world = seeded();
+  world.users.delete("ada");
+  for (const [method, path] of [["GET", "/api/me"], ["GET", "/api/me/mail-password"]]) {
+    const response = await world.http(method, path, { claims: memberClaims("ada") });
+    assert.equal(response.statusCode, 401, `${method} ${path}`);
+    assert.equal(body(response).error.code, "account_disabled");
+  }
+});
+
+test("an enabled person passes the account check by asking Cognito first", async () => {
+  const world = seeded();
+  await world.http("GET", "/api/me", { claims: memberClaims("ada") });
+  assert.equal(world.calls[0], "cognito.AdminGetUser");
+  world.calls.length = 0;
+  await world.http("GET", "/api/people", { claims: adminClaims("root") });
+  assert.equal(world.calls[0], "cognito.AdminGetUser");
+});
+
+test("direct invoke does not check whether the person is enabled", async () => {
+  const world = seeded();
+  world.users.get("ada").Enabled = false;
+  assert.equal((await world.invoke("me", { handle: "ada" })).handle, "ada");
+});

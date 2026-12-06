@@ -9,17 +9,25 @@ export class MigaduError extends Error {
   }
 }
 
-export function createMigadu({ fetch = globalThis.fetch, username, token, domain }) {
-  const authorization = `Basic ${Buffer.from(`${username}:${token}`).toString("base64")}`;
+export function createMigadu({ fetch = globalThis.fetch, username, tokens, domain }) {
   const base = `${BASE_URL}/domains/${encodeURIComponent(domain)}`;
 
-  async function call(method, path, body) {
-    const response = await fetch(`${base}${path}`, {
+  async function send(method, path, body) {
+    const authorization = `Basic ${Buffer.from(`${username}:${await tokens.get()}`).toString("base64")}`;
+    return fetch(`${base}${path}`, {
       method,
       headers: { authorization, "content-type": "application/json", accept: "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
+  }
+
+  async function call(method, path, body) {
+    let response = await send(method, path, body);
+    if (response.status === 401) {
+      tokens.drop();
+      response = await send(method, path, body);
+    }
     if (!response.ok) {
       throw new MigaduError(response.status);
     }

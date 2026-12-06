@@ -8,15 +8,16 @@ function reply(status, body, { raw = false } = {}) {
 }
 
 function build(fetchFn) {
-  const calls = { expired: 0, requests: [] };
+  const calls = { expired: 0, banners: [], requests: [] };
   const api = createApi({
     fetchFn: async (path, init) => {
       calls.requests.push({ path, init });
       return fetchFn(path, init);
     },
     getToken: () => "access-token",
-    onExpired: () => {
+    onExpired: (banner) => {
       calls.expired += 1;
+      calls.banners.push(banner);
     },
   });
   return { api, calls };
@@ -44,6 +45,21 @@ test("a 401 without admin_required is an expired session", async () => {
   assert.ok(error instanceof ApiError);
   assert.equal(error.code, "session_expired");
   assert.equal(calls.expired, 1);
+});
+
+test("a 401 account_disabled ends the session with a disabled-account banner", async () => {
+  const { api, calls } = build(reply(401, { error: { code: "account_disabled", message: "This account is disabled." } }));
+  const error = await failure(api.mailPassword());
+  assert.equal(error.code, "session_expired");
+  assert.equal(calls.expired, 1);
+  assert.match(calls.banners[0], /disabled/);
+  assert.match(calls.banners[0], /administrator/);
+});
+
+test("an expired session banner asks to sign in again", async () => {
+  const { api, calls } = build(reply(401, { error: { code: "unauthorized", message: "Sign in again." } }));
+  await failure(api.listPeople());
+  assert.equal(calls.banners[0], "Your session has ended. Sign in again.");
 });
 
 test("a 401 with admin_required is not an expired session", async () => {

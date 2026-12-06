@@ -73,11 +73,11 @@ function signOut() {
   location.assign(logoutUrl(config, redirectUri()));
 }
 
-function expire() {
+function expire(banner) {
   clearTokens();
   byId("nav").hidden = true;
   show("signed-out");
-  showProblem("Your session has ended. Sign in again.");
+  showProblem(banner);
 }
 
 function takePendingSignIn() {

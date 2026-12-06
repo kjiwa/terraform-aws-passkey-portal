@@ -13,11 +13,11 @@ test("add converges a new person in order", async () => {
   assert.deepEqual(result, { handle: "ada", address: "ada@example.test", created: true, admin: true });
   assert.deepEqual(world.calls, [
     "migadu.listAliases",
+    "cognito.AdminGetUser",
+    "cognito.AdminCreateUser",
     "migadu.getMailbox",
     "migadu.createMailbox",
     "ssm.PutParameter",
-    "cognito.AdminGetUser",
-    "cognito.AdminCreateUser",
     "cognito.AdminAddUserToGroup",
   ]);
   const [{ fields }] = world.mailboxWrites;
@@ -60,17 +60,30 @@ test("add on an existing Cognito user sends no invitation and PUTs an existing m
   assert.equal(world.users.get("ada").Attributes[0].Value, "new@recovery.test");
 });
 
-test("add retried after a Cognito failure converges", async () => {
+test("a failed Cognito create leaves no mailbox or stored password, and a retry converges", async () => {
   const world = createWorld();
   world.failures.set("cognito.AdminCreateUser", new Error("throttled"));
   await assert.rejects(world.actions.add({ handle: "ada", recovery_email: "ada@recovery.test" }));
-  assert.equal(world.mailboxes.has("ada"), true);
-  assert.equal(world.parameters.has("/portal/mail/ada"), true);
-  assert.equal(world.users.has("ada"), false);
+  assert.equal(world.mailboxes.has("ada"), false);
+  assert.equal(world.parameters.has("/portal/mail/ada"), false);
+  assert.equal(world.mailboxWrites.length, 0);
   const result = await world.actions.add({ handle: "ada", recovery_email: "ada@recovery.test" });
   assert.equal(result.created, true);
+  assert.equal(world.mailboxes.has("ada"), true);
+  assert.equal(world.parameters.get("/portal/mail/ada"), world.mailboxWrites.at(-1).fields.password);
+});
+
+test("add retried after a Migadu failure converges without a second invitation", async () => {
+  const world = createWorld();
+  world.failures.set("migadu.createMailbox", new MigaduError(500));
+  await assert.rejects(world.actions.add({ handle: "ada", recovery_email: "ada@recovery.test", admin: true }));
   assert.equal(world.users.has("ada"), true);
-  assert.equal(world.mailboxWrites.at(-1).method, "PUT");
+  assert.equal(world.parameters.has("/portal/mail/ada"), false);
+  const result = await world.actions.add({ handle: "ada", recovery_email: "ada@recovery.test", admin: true });
+  assert.equal(result.created, false);
+  assert.equal(world.createdUserCalls.length, 1);
+  assert.equal(world.mailboxes.has("ada"), true);
+  assert.equal(world.admins.has("ada"), true);
   assert.equal(world.parameters.get("/portal/mail/ada"), world.mailboxWrites.at(-1).fields.password);
 });
 
@@ -78,9 +91,24 @@ test("add retried after an SSM failure converges", async () => {
   const world = createWorld();
   world.failures.set("ssm.PutParameter", new Error("throttled"));
   await assert.rejects(world.actions.add({ handle: "ada", recovery_email: "ada@recovery.test" }));
-  assert.equal(world.users.has("ada"), false);
-  await world.actions.add({ handle: "ada", recovery_email: "ada@recovery.test" });
   assert.equal(world.users.has("ada"), true);
+  await world.actions.add({ handle: "ada", recovery_email: "ada@recovery.test" });
+  assert.equal(world.parameters.get("/portal/mail/ada"), world.mailboxWrites.at(-1).fields.password);
+  assert.equal(world.createdUserCalls.length, 1);
+});
+
+test("add accepts only a real boolean for admin", async () => {
+  const world = createWorld();
+  for (const admin of ["false", "true", 0, 1, null, "", [], {}]) {
+    await assert.rejects(
+      world.actions.add({ handle: "ada", recovery_email: "ada@recovery.test", admin }),
+      (error) => error.status === 400 && error.code === "invalid_body",
+      JSON.stringify(admin),
+    );
+  }
+  assert.deepEqual(world.calls, []);
+  const result = await world.actions.add({ handle: "ada", recovery_email: "ada@recovery.test", admin: false });
+  assert.equal(result.admin, false);
 });
 
 test("add rejects bad input before touching anything", async () => {
@@ -150,14 +178,15 @@ test("reset and enable reach Cognito and report a missing person as 404", async 
   }
 });
 
-test("disable rotates the mail password, then signs the person out", async () => {
-  const world = createWorld({ users: { ada: {} }, mailboxes: ["ada"], parameters: { "/portal/mail/ada": "OLD" } });
+test("disable signs the person out, then rotates the mail password", async () => {
+  const world = createWorld({ users: { ada: {}, bob: {} }, admins: ["bob"], mailboxes: ["ada"], parameters: { "/portal/mail/ada": "OLD" } });
   await world.actions.disable({ handle: "ada" });
   assert.deepEqual(world.calls, [
+    "cognito.ListUsersInGroup",
     "cognito.AdminDisableUser",
+    "cognito.AdminUserGlobalSignOut",
     "migadu.updateMailbox",
     "ssm.PutParameter",
-    "cognito.AdminUserGlobalSignOut",
   ]);
   assert.equal(world.users.get("ada").Enabled, false);
   assert.notEqual(world.parameters.get("/portal/mail/ada"), "OLD");
@@ -165,13 +194,30 @@ test("disable rotates the mail password, then signs the person out", async () =>
 });
 
 test("disable retried after a Migadu failure converges", async () => {
-  const world = createWorld({ users: { ada: {} }, mailboxes: ["ada"] });
+  const world = createWorld({ users: { ada: {}, bob: {} }, admins: ["bob"], mailboxes: ["ada"] });
   world.failures.set("migadu.updateMailbox", new MigaduError(500));
   await assert.rejects(world.actions.disable({ handle: "ada" }));
   assert.equal(world.users.get("ada").Enabled, false);
-  assert.equal(world.calls.includes("cognito.AdminUserGlobalSignOut"), false);
-  await world.actions.disable({ handle: "ada" });
   assert.equal(world.calls.includes("cognito.AdminUserGlobalSignOut"), true);
+  world.calls.length = 0;
+  await world.actions.disable({ handle: "ada" });
+  assert.equal(world.calls.at(-1), "ssm.PutParameter");
+});
+
+test("disable of the last admin is refused before anything changes", async () => {
+  const world = createWorld({ users: { ada: {} }, admins: ["ada"], mailboxes: ["ada"] });
+  await assert.rejects(world.actions.disable({ handle: "ada" }), (error) => error.status === 409 && error.code === "last_admin");
+  assert.equal(world.users.get("ada").Enabled, true);
+  assert.equal(world.calls.includes("cognito.AdminUserGlobalSignOut"), false);
+});
+
+test("disable of a person with no mailbox still disables and signs out, leaving their parameter alone", async () => {
+  const world = createWorld({ users: { ada: {}, bob: {} }, admins: ["bob"], parameters: { "/portal/mail/ada": "KEEP" } });
+  assert.deepEqual(await world.actions.disable({ handle: "ada" }), { handle: "ada" });
+  assert.equal(world.users.get("ada").Enabled, false);
+  assert.equal(world.calls.includes("cognito.AdminUserGlobalSignOut"), true);
+  assert.equal(world.calls.includes("ssm.PutParameter"), false);
+  assert.equal(world.parameters.get("/portal/mail/ada"), "KEEP");
 });
 
 test("grant and revoke admin change the group; revoke signs the person out", async () => {

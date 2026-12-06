@@ -5,8 +5,9 @@ resource "aws_apigatewayv2_api" "this" {
   protocol_type = "HTTP"
 }
 
-# API Gateway checks aud, or client_id when aud is absent, so an access token
-# and an ID token of the portal's client both pass.
+# API Gateway checks aud, or client_id when aud is absent. The handler reads
+# claims.username, which only an access token carries, so the page must send the
+# access token.
 resource "aws_apigatewayv2_authorizer" "this" {
   count = local.people_enabled ? 1 : 0
 

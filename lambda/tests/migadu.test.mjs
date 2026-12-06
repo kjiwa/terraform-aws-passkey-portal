@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { createTokenCache } from "../people/handler.mjs";
 import { createMigadu, MigaduError } from "../people/migadu.mjs";
 
 function client(respond) {
@@ -9,7 +10,7 @@ function client(respond) {
     requests.push({ url, ...init });
     return respond(init);
   };
-  return { requests, migadu: createMigadu({ fetch, username: "ops@example.test", token: "tok", domain: "example.test" }) };
+  return { requests, migadu: createMigadu({ fetch, username: "ops@example.test", tokens: { get: async () => "tok", drop() {} }, domain: "example.test" }) };
 }
 
 const reply = (status, body) => ({ ok: status < 300, status, text: async () => (body === undefined ? "" : JSON.stringify(body)) });
@@ -40,4 +41,53 @@ test("listings unwrap their collections and tolerate an empty body", async () =>
   assert.deepEqual(await migadu.listMailboxes(), [{ local_part: "ada" }]);
   assert.deepEqual(await migadu.listAliases(), [{ local_part: "info" }]);
   assert.deepEqual(await migadu.deleteMailbox("ada"), {});
+});
+
+const basic = (token) => `Basic ${Buffer.from(`ops@example.test:${token}`).toString("base64")}`;
+
+function rotating() {
+  const state = { stored: "old", reads: 0, now: 0, fetches: [] };
+  const tokens = createTokenCache({
+    read: async () => {
+      state.reads += 1;
+      return state.stored;
+    },
+    now: () => state.now,
+    ttlMs: 300_000,
+  });
+  const fetch = async (_url, init) => {
+    state.fetches.push(init.headers.authorization);
+    return init.headers.authorization === basic("new") ? reply(200, {}) : reply(401);
+  };
+  state.migadu = createMigadu({ fetch, username: "ops@example.test", tokens, domain: "example.test" });
+  return state;
+}
+
+test("the token is read once within its five minute lifetime and again after", async () => {
+  const state = rotating();
+  state.stored = "new";
+  await state.migadu.getMailbox("ada");
+  state.now = 299_999;
+  await state.migadu.getMailbox("ada");
+  assert.equal(state.reads, 1);
+  state.now = 300_000;
+  await state.migadu.getMailbox("ada");
+  assert.equal(state.reads, 2);
+});
+
+test("a 401 drops the cached token and retries once with a fresh read", async () => {
+  const state = rotating();
+  await assert.rejects(state.migadu.getMailbox("ada"), (error) => error.status === 401);
+  state.stored = "new";
+  state.fetches.length = 0;
+  state.reads = 0;
+  await state.migadu.getMailbox("ada");
+  assert.deepEqual(state.fetches, [basic("old"), basic("new")]);
+  assert.equal(state.reads, 1);
+});
+
+test("a second 401 is reported without a third attempt", async () => {
+  const state = rotating();
+  await assert.rejects(state.migadu.getMailbox("ada"), (error) => error.status === 401);
+  assert.equal(state.fetches.length, 2);
 });

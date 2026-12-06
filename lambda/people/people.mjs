@@ -118,11 +118,22 @@ export function createPeople({ cognito, ssm, migadu, env, random }) {
       )
     ).map((user) => user.Username);
 
+  async function requireEnabled(handle) {
+    const gone = new PeopleError(401, "account_disabled", "This account is disabled.");
+    const user = await userOrNotFound("AdminGetUser", handle).catch((error) => {
+      throw error.status === 404 ? gone : error;
+    });
+    if (!user.Enabled) {
+      throw gone;
+    }
+  }
+
   async function requireAdmin(handle, claimedAdmin) {
     const denied = new PeopleError(401, "admin_required", "This needs an administrator.");
     if (!claimedAdmin || typeof handle !== "string") {
       throw denied;
     }
+    await requireEnabled(handle);
     const groups = await groupsOf(handle);
     if (!groups.some((group) => group.GroupName === adminGroup)) {
       throw denied;
@@ -157,6 +168,16 @@ export function createPeople({ cognito, ssm, migadu, env, random }) {
     }
     await storePassword(handle, password);
     return password;
+  }
+
+  async function tolerateNoMailbox(promise) {
+    try {
+      await promise;
+    } catch (error) {
+      if (error?.code !== "mailbox_not_found") {
+        throw error;
+      }
+    }
   }
 
   function mailAccess(handle, password) {
@@ -234,6 +255,9 @@ export function createPeople({ cognito, ssm, migadu, env, random }) {
   }
 
   async function add({ handle, recovery_email, admin = false }) {
+    if (typeof admin !== "boolean") {
+      throw invalid("invalid_body", "admin must be true or false.");
+    }
     requireHandle(handle);
     if (reserved.has(handle)) {
       throw invalid("reserved_handle", "This handle is reserved.");
@@ -245,14 +269,14 @@ export function createPeople({ cognito, ssm, migadu, env, random }) {
     if (aliases.some((alias) => alias.local_part === handle)) {
       throw conflict("alias_conflict", "An alias already uses this handle.");
     }
+    const created = await ensureUser(handle, recovery_email);
     const password = generatePassword(random);
     await upsertMailbox(handle, password);
     await storePassword(handle, password);
-    const created = await ensureUser(handle, recovery_email);
     if (admin) {
       await userCall("AdminAddUserToGroup", handle, { GroupName: adminGroup });
     }
-    return { handle, address: addressOf(handle), created, admin: Boolean(admin) };
+    return { handle, address: addressOf(handle), created, admin };
   }
 
   async function resend({ handle }) {
@@ -276,9 +300,10 @@ export function createPeople({ cognito, ssm, migadu, env, random }) {
 
   async function disable({ handle }) {
     requireHandle(handle);
+    await refuseLastAdmin(handle);
     await userOrNotFound("AdminDisableUser", handle);
-    await replaceMailPassword(handle);
     await userCall("AdminUserGlobalSignOut", handle);
+    await tolerateNoMailbox(replaceMailPassword(handle));
     return { handle };
   }
 
@@ -323,6 +348,7 @@ export function createPeople({ cognito, ssm, migadu, env, random }) {
   }
 
   return {
+    requireEnabled,
     requireAdmin,
     actions: {
       me,

@@ -27,6 +27,23 @@ function bind(sdk, client, operations) {
   );
 }
 
+const TOKEN_TTL_MS = 300_000;
+
+export function createTokenCache({ read, now = Date.now, ttlMs = TOKEN_TTL_MS }) {
+  let cached;
+  return {
+    async get() {
+      if (!cached || now() - cached.at >= ttlMs) {
+        cached = { value: await read(), at: now() };
+      }
+      return cached.value;
+    },
+    drop() {
+      cached = undefined;
+    },
+  };
+}
+
 async function buildPeople(env) {
   const [cognitoSdk, ssmSdk] = await Promise.all([
     import("@aws-sdk/client-cognito-identity-provider"),
@@ -34,8 +51,10 @@ async function buildPeople(env) {
   ]);
   const cognito = bind(cognitoSdk, new cognitoSdk.CognitoIdentityProviderClient({}), COGNITO_OPERATIONS);
   const ssm = bind(ssmSdk, new ssmSdk.SSMClient({}), SSM_OPERATIONS);
-  const token = (await ssm.GetParameter({ Name: env.MIGADU_TOKEN_PARAMETER, WithDecryption: true })).Parameter.Value;
-  const migadu = createMigadu({ username: env.MIGADU_USERNAME, token, domain: env.DOMAIN });
+  const tokens = createTokenCache({
+    read: async () => (await ssm.GetParameter({ Name: env.MIGADU_TOKEN_PARAMETER, WithDecryption: true })).Parameter.Value,
+  });
+  const migadu = createMigadu({ username: env.MIGADU_USERNAME, tokens, domain: env.DOMAIN });
   return createPeople({ cognito, ssm, migadu, env, random: randomInt });
 }
 
@@ -52,6 +71,7 @@ function realPeople() {
 async function runHttp(people, event, adminGroup) {
   const { action, args, caller } = parseRequest(event, adminGroup);
   if (SELF_ACTIONS.has(action)) {
+    await people.requireEnabled(caller.handle);
     return people.actions[action]({ handle: caller.handle });
   }
   await people.requireAdmin(caller.handle, caller.admin);

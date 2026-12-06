@@ -9,6 +9,8 @@ export class ApiError extends Error {
   }
 }
 
+const ENDED = "Your session has ended. Sign in again.";
+const DISABLED = "This account is disabled. Ask an administrator.";
 const ABSENT = new Set([0, 404]);
 
 async function errorFor(response) {
@@ -46,8 +48,9 @@ export function createApi({ fetchFn = fetch, getToken, onExpired }) {
       const error = await errorFor(response);
       // admin_required is a refusal; every other 401 means the token is no longer good.
       if (response.status === 401 && error.code !== "admin_required") {
-        onExpired();
-        throw new ApiError(401, "session_expired", "Your session has ended. Sign in again.");
+        const banner = error.code === "account_disabled" ? DISABLED : ENDED;
+        onExpired(banner);
+        throw new ApiError(401, "session_expired", banner);
       }
       throw error;
     }
