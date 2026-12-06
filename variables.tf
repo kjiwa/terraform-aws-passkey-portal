@@ -99,7 +99,7 @@ variable "logo" {
   }
 
   validation {
-    condition     = var.logo == null || (can(base64decode(try(var.logo.content_base64, ""))) && length(try(var.logo.content_base64, "")) <= 1000000)
+    condition     = var.logo == null || (can(regex("^([A-Za-z0-9+/]{4})+([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$", try(var.logo.content_base64, ""))) && length(try(var.logo.content_base64, "")) <= 1000000)
     error_message = "logo content_base64 must be valid base64 of at most 1,000,000 characters, because Cognito rejects a larger asset after the page has already been updated."
   }
 }
