@@ -1,8 +1,8 @@
 import { challengeFor, randomToken } from "./pkce.js";
 import { decodeClaims, isExpired } from "./token.js";
+import { authorizeUrl, logoutUrl, passkeyUrl } from "./urls.js";
 
 const STORAGE = { verifier: "pkce_verifier", state: "oauth_state", token: "id_token" };
-const SCOPES = "openid email profile";
 
 const byId = (id) => document.getElementById(id);
 
@@ -43,22 +43,12 @@ async function signIn(config) {
   const state = randomToken();
   sessionStorage.setItem(STORAGE.verifier, verifier);
   sessionStorage.setItem(STORAGE.state, state);
-  const query = new URLSearchParams({
-    response_type: "code",
-    client_id: config.clientId,
-    redirect_uri: redirectUri(),
-    scope: SCOPES,
-    state,
-    code_challenge: await challengeFor(verifier),
-    code_challenge_method: "S256",
-  });
-  location.assign(`https://${config.authHost}/oauth2/authorize?${query}`);
+  location.assign(authorizeUrl(config, redirectUri(), state, await challengeFor(verifier)));
 }
 
 function signOut(config) {
   sessionStorage.removeItem(STORAGE.token);
-  const query = new URLSearchParams({ client_id: config.clientId, logout_uri: redirectUri() });
-  location.assign(`https://${config.authHost}/logout?${query}`);
+  location.assign(logoutUrl(config, redirectUri()));
 }
 
 function takePendingSignIn() {
@@ -123,6 +113,7 @@ function showSignedIn(config, claims) {
   byId("greeting").textContent = `Welcome, ${name}`;
   byId("account").textContent = claims.email ?? "";
   renderTiles(config.apps);
+  byId("add-passkey").href = passkeyUrl(config, redirectUri());
   show("signed-in");
 }
 
