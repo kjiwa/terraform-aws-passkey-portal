@@ -20,7 +20,7 @@ output "dns_records" {
 
 output "issuer" {
   description = "OIDC issuer URL of the user pool, which an app's discovery request starts from."
-  value       = "https://${aws_cognito_user_pool.this.endpoint}"
+  value       = local.issuer
 }
 
 output "oidc_client_ids" {
@@ -31,4 +31,9 @@ output "oidc_client_ids" {
 output "user_pool_id" {
   description = "Cognito user pool ID, for listing and administering users with the AWS CLI."
   value       = aws_cognito_user_pool.this.id
+}
+
+output "people_function_name" {
+  description = "Name of the people Lambda function for direct invocation, or null without the people input."
+  value       = one(aws_lambda_function.this[*].function_name)
 }

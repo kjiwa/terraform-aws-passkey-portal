@@ -8,16 +8,6 @@ variable "domain" {
   }
 }
 
-variable "users" {
-  description = "People who may sign in, keyed by handle. Each handle is the Cognito username and the mailbox local part of its email address."
-  type        = map(object({}))
-
-  validation {
-    condition     = alltrue([for handle in keys(var.users) : can(regex("^[a-z][a-z0-9-]{0,30}$", handle))])
-    error_message = "A users key must be a lowercase mailbox local part of up to 31 letters, digits and hyphens that starts with a letter, because it is also the email address the invitation is sent to."
-  }
-}
-
 variable "apps" {
   description = "Tiles shown after sign-in, keyed by a stable name."
   type = map(object({
@@ -141,4 +131,32 @@ variable "login_settings" {
     condition     = var.login_settings == null || can(jsondecode(var.login_settings))
     error_message = "login_settings must be a JSON document, because Cognito rejects any other text."
   }
+}
+
+variable "people" {
+  description = "Backend that creates and manages people from the portal or the AWS CLI; null builds none of it."
+  type = object({
+    migadu_username  = string
+    reserved_handles = optional(list(string), [])
+  })
+  default = null
+
+  validation {
+    condition     = var.people == null || alltrue([for handle in try(var.people.reserved_handles, []) : can(regex("^[a-z][a-z0-9-]{0,30}$", handle))])
+    error_message = "Every reserved handle must be a lowercase mailbox local part of up to 31 letters, digits and hyphens that starts with a letter, because it is compared with the handles people may take."
+  }
+}
+
+variable "migadu_token" {
+  description = "Migadu API key the people backend uses, written to SSM without entering state; required when people is set."
+  type        = string
+  default     = null
+  sensitive   = true
+  ephemeral   = true
+}
+
+variable "migadu_token_version" {
+  description = "Increase to write migadu_token to SSM again, because a write-only value is not compared with what is stored."
+  type        = number
+  default     = 1
 }
