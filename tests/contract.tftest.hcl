@@ -142,11 +142,11 @@ run "brand_defaults_are_generic_and_cognito_keeps_its_own_style" {
   }
 
   assert {
-    condition     = toset(keys(aws_s3_object.brand)) == toset(["icon.svg", "logo.svg", "theme.css"])
-    error_message = "The icon, the logo and the theme are always served."
+    condition     = toset(keys(aws_s3_object.brand)) == toset(["icon.svg", "theme.css"])
+    error_message = "The icon and the theme are always served."
   }
   assert {
-    condition     = strcontains(aws_s3_object.brand["icon.svg"].content, "<svg") && aws_s3_object.brand["logo.svg"].content == aws_s3_object.brand["icon.svg"].content
+    condition     = strcontains(aws_s3_object.brand["icon.svg"].content, "<svg") && aws_s3_object.logo.content_base64 == base64encode(aws_s3_object.brand["icon.svg"].content) && aws_s3_object.logo.content_type == "image/svg+xml"
     error_message = "Without a logo the icon doubles as the logo."
   }
   assert {
@@ -167,14 +167,18 @@ run "brand_overrides_reach_the_bucket_and_managed_login" {
   }
   variables {
     icon_svg       = "<svg id=\"icon\"/>"
-    logo_svg       = "<svg id=\"logo\"/>"
+    logo           = { content_base64 = "aGk=", format = "webp" }
     theme_css      = ":root { --accent: red; }"
     login_settings = "{\"categories\":{}}"
   }
 
   assert {
-    condition     = aws_s3_object.brand["icon.svg"].content == "<svg id=\"icon\"/>" && aws_s3_object.brand["logo.svg"].content == "<svg id=\"logo\"/>" && aws_s3_object.brand["theme.css"].content == ":root { --accent: red; }"
+    condition     = aws_s3_object.brand["icon.svg"].content == "<svg id=\"icon\"/>" && aws_s3_object.brand["theme.css"].content == ":root { --accent: red; }"
     error_message = "Each override is served as given."
+  }
+  assert {
+    condition     = aws_s3_object.logo.content_base64 == "aGk=" && aws_s3_object.logo.content_type == "image/webp"
+    error_message = "A raster logo is served as the bytes given, with its own content type."
   }
   assert {
     condition     = aws_cognito_managed_login_branding.this.settings == "{\"categories\":{}}"
@@ -184,6 +188,36 @@ run "brand_overrides_reach_the_bucket_and_managed_login" {
     condition     = toset([for a in aws_cognito_managed_login_branding.this.asset : a.category]) == toset(["FORM_LOGO", "FAVICON_SVG"])
     error_message = "Managed login gets the logo and the SVG favicon."
   }
+  assert {
+    condition     = one([for a in aws_cognito_managed_login_branding.this.asset : a.extension if a.category == "FORM_LOGO"]) == "WEBP"
+    error_message = "The form logo is uploaded in the logo's own format."
+  }
+}
+
+run "rejects_a_logo_format_the_page_cannot_serve" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    logo = { content_base64 = "aGk=", format = "gif" }
+  }
+
+  expect_failures = [var.logo]
+}
+
+run "rejects_a_logo_that_is_not_base64" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    logo = { content_base64 = "<svg/>", format = "svg" }
+  }
+
+  expect_failures = [var.logo]
 }
 
 run "rejects_login_settings_that_are_not_json" {

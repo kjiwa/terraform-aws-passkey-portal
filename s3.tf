@@ -96,6 +96,15 @@ resource "aws_s3_object" "brand" {
   cache_control = "no-cache"
 }
 
+# Served at /logo whatever its format; the content type tells the browser.
+resource "aws_s3_object" "logo" {
+  bucket         = aws_s3_bucket.this.id
+  key            = "logo"
+  content_base64 = local.logo.content_base64
+  content_type   = local.image_types[local.logo.format]
+  cache_control  = "no-cache"
+}
+
 resource "aws_s3_object" "config" {
   bucket = aws_s3_bucket.this.id
   key    = "config.json"

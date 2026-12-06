@@ -85,10 +85,23 @@ variable "icon_svg" {
   default     = null
 }
 
-variable "logo_svg" {
-  description = "SVG markup for the splash image on the sign-in page and managed login's form logo; null reuses the icon."
-  type        = string
-  default     = null
+variable "logo" {
+  description = "Splash image on the sign-in page and managed login's form logo, as base64 bytes in a format a browser and Cognito both accept; null reuses the icon."
+  type = object({
+    content_base64 = string
+    format         = string
+  })
+  default = null
+
+  validation {
+    condition     = var.logo == null || contains(["svg", "png", "webp", "jpeg"], try(var.logo.format, ""))
+    error_message = "logo format must be one of svg, png, webp or jpeg, because those are the image types managed login accepts."
+  }
+
+  validation {
+    condition     = var.logo == null || (can(base64decode(try(var.logo.content_base64, ""))) && length(try(var.logo.content_base64, "")) <= 1000000)
+    error_message = "logo content_base64 must be valid base64 of at most 1,000,000 characters, because Cognito rejects a larger asset after the page has already been updated."
+  }
 }
 
 variable "theme_css" {

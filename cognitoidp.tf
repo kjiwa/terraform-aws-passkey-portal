@@ -99,10 +99,10 @@ resource "aws_cognito_managed_login_branding" "this" {
     for_each = local.login_assets
 
     content {
-      bytes      = base64encode(asset.value)
+      bytes      = asset.value.bytes
       category   = asset.key
       color_mode = "DYNAMIC"
-      extension  = "SVG"
+      extension  = asset.value.extension
     }
   }
 
