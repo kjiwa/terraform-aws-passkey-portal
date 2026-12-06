@@ -2,6 +2,17 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.4.0] - 2026-12-06
+
+### Added
+
+- Input `oidc_clients` creates a confidential app client per key, with a client secret, the authorization code flow and the caller's callback URLs. Every client gets the same managed login style.
+- Outputs `issuer` and `oidc_client_ids`.
+
+### Changed
+
+- `aws_cognito_managed_login_branding.this` is keyed by client name. A `moved` block carries the existing style to `["portal"]`, so no caller changes anything.
+
 ## [0.3.1] - 2026-12-06
 
 ### Fixed

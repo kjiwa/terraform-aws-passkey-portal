@@ -7,6 +7,14 @@ locals {
   mta_sts_host = "mta-sts.${var.domain}"
   portal_url   = "https://${var.domain}/"
 
+  token_validity = { id = 60, access = 60, refresh = 12 }
+
+  # The portal's own client first, then one per oidc_clients key.
+  client_ids = merge(
+    { portal = aws_cognito_user_pool_client.this.id },
+    { for name, client in aws_cognito_user_pool_client.oidc : name => client.id },
+  )
+
   mta_sts_policy = join("\n", concat(
     ["version: STSv1", "mode: ${var.mta_sts_mode}"],
     [for host in var.mx_hosts : "mx: ${host}"],

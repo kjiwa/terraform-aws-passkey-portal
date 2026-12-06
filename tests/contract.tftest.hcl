@@ -154,7 +154,7 @@ run "brand_defaults_are_generic_and_cognito_keeps_its_own_style" {
     error_message = "Browsers refuse an icon or a stylesheet served with the wrong content type."
   }
   assert {
-    condition     = aws_cognito_managed_login_branding.this.use_cognito_provided_values == true && length(aws_cognito_managed_login_branding.this.asset) == 0
+    condition     = aws_cognito_managed_login_branding.this["portal"].use_cognito_provided_values == true && length(aws_cognito_managed_login_branding.this["portal"].asset) == 0
     error_message = "Without login_settings, managed login keeps Cognito's own style and no assets."
   }
 }
@@ -181,15 +181,15 @@ run "brand_overrides_reach_the_bucket_and_managed_login" {
     error_message = "A raster logo is served as the bytes given, with its own content type."
   }
   assert {
-    condition     = aws_cognito_managed_login_branding.this.settings == "{\"categories\":{}}"
+    condition     = aws_cognito_managed_login_branding.this["portal"].settings == "{\"categories\":{}}"
     error_message = "The given settings, not Cognito's provided values, style managed login."
   }
   assert {
-    condition     = toset([for a in aws_cognito_managed_login_branding.this.asset : a.category]) == toset(["FORM_LOGO", "FAVICON_SVG"])
+    condition     = toset([for a in aws_cognito_managed_login_branding.this["portal"].asset : a.category]) == toset(["FORM_LOGO", "FAVICON_SVG"])
     error_message = "Managed login gets the logo and the SVG favicon."
   }
   assert {
-    condition     = one([for a in aws_cognito_managed_login_branding.this.asset : a.extension if a.category == "FORM_LOGO"]) == "WEBP"
+    condition     = one([for a in aws_cognito_managed_login_branding.this["portal"].asset : a.extension if a.category == "FORM_LOGO"]) == "WEBP"
     error_message = "The form logo is uploaded in the logo's own format."
   }
 }
@@ -375,4 +375,83 @@ run "rejects_a_report_address_that_could_break_the_txt_record" {
   }
 
   expect_failures = [var.tls_rpt_address]
+}
+
+run "oidc_clients_are_confidential_and_share_the_style" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    login_settings = "{\"categories\":{}}"
+    oidc_clients = {
+      docs = { callback_urls = ["https://docs.example.com/ssoauth"] }
+    }
+  }
+
+  assert {
+    condition     = aws_cognito_user_pool_client.oidc["docs"].generate_secret == true && aws_cognito_user_pool_client.oidc["docs"].allowed_oauth_flows == toset(["code"])
+    error_message = "An app client keeps a secret and uses the authorization code flow."
+  }
+  assert {
+    condition     = aws_cognito_user_pool_client.oidc["docs"].callback_urls == toset(["https://docs.example.com/ssoauth"]) && length(aws_cognito_user_pool_client.oidc["docs"].logout_urls) == 0
+    error_message = "An app client redirects only to its own callback."
+  }
+  assert {
+    condition     = toset(keys(aws_cognito_managed_login_branding.this)) == toset(["portal", "docs"]) && aws_cognito_managed_login_branding.this["docs"].settings == aws_cognito_managed_login_branding.this["portal"].settings
+    error_message = "Every client carries the same managed login style."
+  }
+}
+
+run "no_oidc_clients_by_default" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = length(aws_cognito_user_pool_client.oidc) == 0 && toset(keys(aws_cognito_managed_login_branding.this)) == toset(["portal"])
+    error_message = "Without oidc_clients only the portal's client exists."
+  }
+}
+
+run "rejects_an_oidc_client_named_portal" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    oidc_clients = { portal = { callback_urls = ["https://x.example.com/cb"] } }
+  }
+
+  expect_failures = [var.oidc_clients]
+}
+
+run "rejects_an_oidc_callback_without_https" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    oidc_clients = { docs = { callback_urls = ["http://docs.example.com/ssoauth"] } }
+  }
+
+  expect_failures = [var.oidc_clients]
+}
+
+run "rejects_an_oidc_client_without_a_callback" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    oidc_clients = { docs = { callback_urls = [] } }
+  }
+
+  expect_failures = [var.oidc_clients]
 }

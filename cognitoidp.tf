@@ -69,9 +69,40 @@ resource "aws_cognito_user_pool_client" "this" {
   prevent_user_existence_errors        = "ENABLED"
   enable_token_revocation              = true
 
-  id_token_validity      = 60
-  access_token_validity  = 60
-  refresh_token_validity = 12
+  id_token_validity      = local.token_validity.id
+  access_token_validity  = local.token_validity.access
+  refresh_token_validity = local.token_validity.refresh
+
+  token_validity_units {
+    id_token      = "minutes"
+    access_token  = "minutes"
+    refresh_token = "hours"
+  }
+}
+
+# Confidential clients for apps that sign people in themselves over OIDC. The
+# secret stays in Cognito and in state; the app reads it with
+# DescribeUserPoolClient.
+resource "aws_cognito_user_pool_client" "oidc" {
+  for_each = var.oidc_clients
+
+  name         = each.key
+  user_pool_id = aws_cognito_user_pool.this.id
+
+  generate_secret                      = true
+  explicit_auth_flows                  = ["ALLOW_USER_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"]
+  allowed_oauth_flows                  = ["code"]
+  allowed_oauth_flows_user_pool_client = true
+  allowed_oauth_scopes                 = ["openid", "email", "profile"]
+  supported_identity_providers         = ["COGNITO"]
+  callback_urls                        = each.value.callback_urls
+  logout_urls                          = each.value.logout_urls
+  prevent_user_existence_errors        = "ENABLED"
+  enable_token_revocation              = true
+
+  id_token_validity      = local.token_validity.id
+  access_token_validity  = local.token_validity.access
+  refresh_token_validity = local.token_validity.refresh
 
   token_validity_units {
     id_token      = "minutes"
@@ -87,9 +118,13 @@ resource "aws_cognito_user_pool_domain" "this" {
   managed_login_version = 2
 }
 
+# Every client shares one style, so the sign-in page looks the same whichever
+# app sent the person there.
 resource "aws_cognito_managed_login_branding" "this" {
+  for_each = local.client_ids
+
   user_pool_id = aws_cognito_user_pool.this.id
-  client_id    = aws_cognito_user_pool_client.this.id
+  client_id    = each.value
 
   # The provider requires exactly one of the two.
   use_cognito_provided_values = var.login_settings == null ? true : null

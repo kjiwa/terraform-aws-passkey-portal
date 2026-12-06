@@ -18,6 +18,16 @@ output "dns_records" {
   )
 }
 
+output "issuer" {
+  description = "OIDC issuer URL of the user pool, which an app's discovery request starts from."
+  value       = "https://${aws_cognito_user_pool.this.endpoint}"
+}
+
+output "oidc_client_ids" {
+  description = "App client ID of each oidc_clients key. The secret is read from Cognito with DescribeUserPoolClient."
+  value       = { for name, client in aws_cognito_user_pool_client.oidc : name => client.id }
+}
+
 output "user_pool_id" {
   description = "Cognito user pool ID, for listing and administering users with the AWS CLI."
   value       = aws_cognito_user_pool.this.id

@@ -32,6 +32,28 @@ variable "apps" {
   }
 }
 
+variable "oidc_clients" {
+  description = "Confidential OIDC clients for apps that sign people in with this pool, keyed by client name. Each app reads its secret from Cognito, so none appears here."
+  type = map(object({
+    callback_urls = list(string)
+    logout_urls   = optional(list(string), [])
+  }))
+  default = {}
+
+  validation {
+    condition     = alltrue([for name in keys(var.oidc_clients) : can(regex("^[a-z][a-z0-9-]{0,30}$", name)) && name != "portal"])
+    error_message = "An oidc_clients key must be lowercase letters, digits and hyphens that starts with a letter, and must not be portal, because the portal's own client already has that name."
+  }
+
+  validation {
+    condition = alltrue([
+      for client in values(var.oidc_clients) :
+      length(client.callback_urls) > 0 && alltrue([for url in concat(client.callback_urls, client.logout_urls) : startswith(url, "https://")])
+    ])
+    error_message = "Every oidc_clients client needs at least one callback URL, and every callback and logout URL must start with https://, because Cognito would otherwise redirect the sign-in code over an unencrypted link."
+  }
+}
+
 variable "mx_hosts" {
   description = "Mail exchanger hostnames the MTA-STS policy lists, which must match the domain's MX records."
   type        = list(string)
