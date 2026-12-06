@@ -114,7 +114,7 @@ run "serves_every_page_file_with_its_content_type" {
   }
 
   assert {
-    condition     = toset(keys(aws_s3_object.site)) == toset(["404.html", "app.js", "index.html", "pkce.js", "style.css", "theme-color.js", "token.js", "urls.js"])
+    condition     = toset(keys(aws_s3_object.site)) == toset(["404.html", "account-view.js", "add-person.js", "api.js", "app.js", "dialogs.js", "dom.js", "index.html", "menu.js", "notices.js", "people-view.js", "pkce.js", "profile.js", "router.js", "style.css", "theme-color.js", "token.js", "urls.js", "validate.js"])
     error_message = "Every html, js and css file in web/ is uploaded, and nothing from web/tests."
   }
   assert {

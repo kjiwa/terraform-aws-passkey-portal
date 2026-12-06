@@ -1,11 +1,27 @@
 import "./theme-color.js";
+import { mountAccount } from "./account-view.js";
+import { bindAddPerson } from "./add-person.js";
+import { createApi } from "./api.js";
+import { byId, el } from "./dom.js";
+import { clearNotices, showProblem } from "./notices.js";
 import { challengeFor, randomToken } from "./pkce.js";
+import { createPeopleView } from "./people-view.js";
+import { profileOf } from "./profile.js";
+import { navLinks, resolveRoute } from "./router.js";
 import { decodeClaims, isExpired } from "./token.js";
 import { authorizeUrl, logoutUrl, passkeyUrl } from "./urls.js";
 
-const STORAGE = { verifier: "pkce_verifier", state: "oauth_state", token: "id_token" };
+const STORAGE = {
+  verifier: "pkce_verifier",
+  state: "oauth_state",
+  token: "id_token",
+  access: "access_token",
+};
 
-const byId = (id) => document.getElementById(id);
+let config;
+let profile;
+let session = { api: false, admin: false, address: "" };
+let peopleView;
 
 function show(viewId) {
   for (const view of document.querySelectorAll("[data-view]")) {
@@ -26,9 +42,14 @@ function redirectUri() {
   return `${location.origin}/`;
 }
 
+function clearTokens() {
+  sessionStorage.removeItem(STORAGE.token);
+  sessionStorage.removeItem(STORAGE.access);
+}
+
 function storedClaims() {
   const token = sessionStorage.getItem(STORAGE.token);
-  if (!token) {
+  if (!token || !sessionStorage.getItem(STORAGE.access)) {
     return null;
   }
   try {
@@ -39,7 +60,7 @@ function storedClaims() {
   }
 }
 
-async function signIn(config) {
+async function signIn() {
   const verifier = randomToken();
   const state = randomToken();
   sessionStorage.setItem(STORAGE.verifier, verifier);
@@ -47,9 +68,16 @@ async function signIn(config) {
   location.assign(authorizeUrl(config, redirectUri(), state, await challengeFor(verifier)));
 }
 
-function signOut(config) {
-  sessionStorage.removeItem(STORAGE.token);
+function signOut() {
+  clearTokens();
   location.assign(logoutUrl(config, redirectUri()));
+}
+
+function expire() {
+  clearTokens();
+  byId("nav").hidden = true;
+  show("signed-out");
+  showProblem("Your session has ended. Sign in again.");
 }
 
 function takePendingSignIn() {
@@ -63,7 +91,7 @@ function takePendingSignIn() {
   return pending;
 }
 
-async function completeSignIn(config, params) {
+async function completeSignIn(params) {
   const { state: expectedState, verifier } = takePendingSignIn();
 
   if (!expectedState || !verifier || params.get("state") !== expectedState) {
@@ -84,10 +112,11 @@ async function completeSignIn(config, params) {
     throw new Error("The sign-in code was rejected. Start again.");
   }
   const tokens = await response.json();
-  if (!tokens.id_token) {
-    throw new Error("The sign-in response had no ID token. Start again.");
+  if (!tokens.id_token || !tokens.access_token) {
+    throw new Error("The sign-in response was incomplete. Start again.");
   }
   sessionStorage.setItem(STORAGE.token, tokens.id_token);
+  sessionStorage.setItem(STORAGE.access, tokens.access_token);
 }
 
 function renderTiles(apps) {
@@ -109,18 +138,63 @@ function renderTiles(apps) {
   byId("no-apps").hidden = tiles.childElementCount > 0;
 }
 
-function showSignedIn(config, claims) {
-  const name = claims["cognito:username"] ?? claims.email ?? "there";
-  byId("greeting").textContent = `Welcome, ${name}`;
-  byId("account").textContent = claims.email ?? "";
+function renderNav(route) {
+  const links = navLinks(session).map(({ href, label }) => {
+    const link = el("a", { class: "navlink", href }, label);
+    if (resolveRoute(href, session).view === route.view) {
+      link.setAttribute("aria-current", "page");
+    }
+    return el("li", {}, link);
+  });
+  byId("nav-links").replaceChildren(...links);
+  byId("nav").hidden = false;
+}
+
+const VIEWS = {
+  home: () => {
+    byId("home-account").textContent = session.address || profile.recovery || "";
+    show("home");
+  },
+  account: () => {
+    show("account");
+    mountAccount(byId("account-body"), { api: session.client, session, profile, passkeyHref: passkeyUrl(config, redirectUri()) });
+  },
+  people: () => {
+    show("people");
+    peopleView.load();
+  },
+  "not-found": () => show("not-found"),
+};
+
+function renderRoute() {
+  const route = resolveRoute(location.hash, session);
+  document.title = `${route.title} - ${location.hostname}`;
+  clearNotices();
+  renderNav(route);
+  VIEWS[route.view]();
+}
+
+async function enterSignedIn(claims) {
+  const client = createApi({ getToken: () => sessionStorage.getItem(STORAGE.access), onExpired: expire });
+  const me = await client.me();
+  profile = profileOf(claims);
+  session = { api: me !== null, admin: me?.admin === true, address: me?.address ?? "", client };
+  byId("greeting").textContent = `Welcome, ${profile.handle || "there"}`;
   renderTiles(config.apps);
-  byId("add-passkey").href = passkeyUrl(config, redirectUri());
-  show("signed-in");
+  for (const link of document.querySelectorAll("[data-passkey]")) {
+    link.href = passkeyUrl(config, redirectUri());
+  }
+  if (session.admin) {
+    peopleView = createPeopleView({ api: client });
+    bindAddPerson({ api: client, onAdded: () => peopleView.load() });
+  }
+  renderRoute();
 }
 
 function showError(error, retry) {
   byId("error-text").textContent = error.message;
   byId("retry").onclick = retry;
+  byId("nav").hidden = true;
   show("error");
 }
 
@@ -129,9 +203,9 @@ async function start() {
   byId("host").textContent = location.hostname;
   show("loading");
   try {
-    const config = await loadConfig();
-    byId("sign-in").onclick = () => signIn(config).catch((error) => showError(error, start));
-    byId("sign-out").onclick = () => signOut(config);
+    config = await loadConfig();
+    byId("sign-in").onclick = () => signIn().catch((error) => showError(error, start));
+    byId("sign-out").onclick = signOut;
 
     const params = new URLSearchParams(location.search);
     if (params.has("error")) {
@@ -139,11 +213,11 @@ async function start() {
       throw new Error("Sign-in did not complete. Try again.");
     }
     if (params.has("code")) {
-      await completeSignIn(config, params);
+      await completeSignIn(params);
     }
     const claims = storedClaims();
     if (claims) {
-      showSignedIn(config, claims);
+      await enterSignedIn(claims);
     } else {
       show("signed-out");
     }
@@ -151,5 +225,11 @@ async function start() {
     showError(error, start);
   }
 }
+
+window.addEventListener("hashchange", () => {
+  if (session.client && !byId("nav").hidden) {
+    renderRoute();
+  }
+});
 
 start();
