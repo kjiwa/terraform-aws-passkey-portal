@@ -50,6 +50,20 @@ data "aws_cloudfront_cache_policy" "optimized" {
   name = "Managed-CachingOptimized"
 }
 
+data "aws_cloudfront_cache_policy" "disabled" {
+  count = local.people_enabled ? 1 : 0
+
+  name = "Managed-CachingDisabled"
+}
+
+# Forwards every viewer header except Host, including Authorization, and API
+# Gateway rejects a request whose Host is not its own.
+data "aws_cloudfront_origin_request_policy" "all_viewer_except_host" {
+  count = local.people_enabled ? 1 : 0
+
+  name = "Managed-AllViewerExceptHostHeader"
+}
+
 resource "aws_cloudfront_distribution" "this" {
   enabled             = true
   is_ipv6_enabled     = true
@@ -65,6 +79,38 @@ resource "aws_cloudfront_distribution" "this" {
     origin_access_control_id = aws_cloudfront_origin_access_control.this.id
   }
 
+  dynamic "origin" {
+    for_each = local.people_enabled ? [local.people_api_domain] : []
+
+    content {
+      origin_id   = local.people_origin
+      domain_name = origin.value
+
+      custom_origin_config {
+        http_port              = 80
+        https_port             = 443
+        origin_protocol_policy = "https-only"
+        origin_ssl_protocols   = ["TLSv1.2"]
+      }
+    }
+  }
+
+  dynamic "ordered_cache_behavior" {
+    for_each = local.people_enabled ? [1] : []
+
+    content {
+      path_pattern               = "/api/*"
+      target_origin_id           = local.people_origin
+      viewer_protocol_policy     = "redirect-to-https"
+      allowed_methods            = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]
+      cached_methods             = ["GET", "HEAD"]
+      compress                   = false
+      cache_policy_id            = data.aws_cloudfront_cache_policy.disabled[0].id
+      origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.all_viewer_except_host[0].id
+      response_headers_policy_id = aws_cloudfront_response_headers_policy.this.id
+    }
+  }
+
   default_cache_behavior {
     target_origin_id           = local.origin_id
     viewer_protocol_policy     = "redirect-to-https"
@@ -75,7 +121,8 @@ resource "aws_cloudfront_distribution" "this" {
     response_headers_policy_id = aws_cloudfront_response_headers_policy.this.id
   }
 
-  # Without s3:ListBucket, S3 answers 403 for a missing key.
+  # Without s3:ListBucket, S3 answers 403 for a missing key. The mapping also
+  # applies to the /api/* origin, so the people API must never return 403.
   custom_error_response {
     error_code            = 403
     response_code         = 404

@@ -1,0 +1,368 @@
+import { generatePassword } from "./password.mjs";
+
+const HANDLE = /^[a-z][a-z0-9-]{0,30}$/;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MISSING = ["UserNotFoundException", "ParameterNotFound"];
+const MAILBOX_FLAGS = {
+  may_send: true,
+  may_receive: true,
+  may_access_imap: true,
+  may_access_managesieve: true,
+  may_access_pop3: false,
+};
+const MAIL_ENDPOINTS = {
+  imap: "imap.migadu.com:993",
+  smtp: "smtp.migadu.com:465",
+  dav: "cdav.migadu.com",
+};
+
+export class PeopleError extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.name = "PeopleError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+const invalid = (code, message) => new PeopleError(400, code, message);
+const conflict = (code, message) => new PeopleError(409, code, message);
+const notFound = (code, message) => new PeopleError(404, code, message);
+
+export function asPeopleError(error) {
+  if (error instanceof PeopleError) {
+    return error;
+  }
+  if (error?.name === "UserNotFoundException") {
+    return notFound("user_not_found", "No such person.");
+  }
+  return new PeopleError(502, "upstream_failure", "A backing service failed. Try again.");
+}
+
+function isMissing(error) {
+  return error?.status === 404 || MISSING.includes(error?.name);
+}
+
+async function tolerateMissing(promise) {
+  try {
+    return await promise;
+  } catch (error) {
+    if (isMissing(error)) {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+async function collect(fetchPage, key, tokenKey) {
+  const items = [];
+  let token;
+  do {
+    const page = await fetchPage(token);
+    items.push(...(page[key] ?? []));
+    token = page[tokenKey];
+  } while (token);
+  return items;
+}
+
+function destinationsOf(alias) {
+  const { destinations } = alias;
+  return Array.isArray(destinations) ? destinations : String(destinations ?? "").split(",");
+}
+
+function statusOf(user) {
+  if (!user.Enabled) {
+    return "disabled";
+  }
+  return user.UserStatus === "FORCE_CHANGE_PASSWORD" ? "invited" : "active";
+}
+
+function recoveryEmail(user) {
+  return (user.Attributes ?? []).find((attribute) => attribute.Name === "email")?.Value ?? null;
+}
+
+export function createPeople({ cognito, ssm, migadu, env, random }) {
+  const pool = env.USER_POOL_ID;
+  const adminGroup = env.ADMIN_GROUP;
+  const reserved = new Set(JSON.parse(env.RESERVED_HANDLES ?? "[]"));
+  const addressOf = (handle) => `${handle}@${env.DOMAIN}`;
+  const parameterOf = (handle) => `${env.MAIL_PARAMETER_PREFIX}/${handle}`;
+
+  const userCall = (operation, handle, extra = {}) =>
+    cognito[operation]({ UserPoolId: pool, Username: handle, ...extra });
+
+  async function userOrNotFound(operation, handle, extra) {
+    try {
+      return await userCall(operation, handle, extra);
+    } catch (error) {
+      throw asPeopleError(error);
+    }
+  }
+
+  function requireHandle(handle) {
+    if (typeof handle !== "string" || !HANDLE.test(handle)) {
+      throw invalid("invalid_handle", "A handle starts with a letter and has up to 31 lowercase letters, digits or hyphens.");
+    }
+    return handle;
+  }
+
+  const groupsOf = async (handle) =>
+    (await userCall("AdminListGroupsForUser", handle, { Limit: 60 })).Groups ?? [];
+
+  const adminHandles = async () =>
+    (
+      await collect(
+        (NextToken) => cognito.ListUsersInGroup({ UserPoolId: pool, GroupName: adminGroup, NextToken }),
+        "Users",
+        "NextToken",
+      )
+    ).map((user) => user.Username);
+
+  async function requireEnabled(handle) {
+    const gone = new PeopleError(401, "account_disabled", "This account is disabled.");
+    const user = await userOrNotFound("AdminGetUser", handle).catch((error) => {
+      throw error.status === 404 ? gone : error;
+    });
+    if (!user.Enabled) {
+      throw gone;
+    }
+  }
+
+  async function requireAdmin(handle, claimedAdmin) {
+    const denied = new PeopleError(401, "admin_required", "This needs an administrator.");
+    if (!claimedAdmin || typeof handle !== "string") {
+      throw denied;
+    }
+    await requireEnabled(handle);
+    const groups = await groupsOf(handle);
+    if (!groups.some((group) => group.GroupName === adminGroup)) {
+      throw denied;
+    }
+  }
+
+  async function refuseLastAdmin(handle) {
+    const admins = await adminHandles();
+    if (admins.length === 1 && admins[0] === handle) {
+      throw conflict("last_admin", "This is the last administrator. Make another person an administrator first.");
+    }
+  }
+
+  async function storePassword(handle, password) {
+    await ssm.PutParameter({
+      Name: parameterOf(handle),
+      Value: password,
+      Type: "SecureString",
+      Overwrite: true,
+    });
+  }
+
+  async function replaceMailPassword(handle) {
+    const password = generatePassword(random);
+    try {
+      await migadu.updateMailbox(handle, { password, ...MAILBOX_FLAGS });
+    } catch (error) {
+      if (error?.status === 404) {
+        throw notFound("mailbox_not_found", "This person has no mailbox.");
+      }
+      throw error;
+    }
+    await storePassword(handle, password);
+    return password;
+  }
+
+  async function tolerateNoMailbox(promise) {
+    try {
+      await promise;
+    } catch (error) {
+      if (error?.code !== "mailbox_not_found") {
+        throw error;
+      }
+    }
+  }
+
+  function mailAccess(handle, password) {
+    return { address: addressOf(handle), password, ...MAIL_ENDPOINTS };
+  }
+
+  async function me({ handle }) {
+    requireHandle(handle);
+    const admin = (await groupsOf(handle)).some((group) => group.GroupName === adminGroup);
+    return { handle, address: addressOf(handle), admin };
+  }
+
+  async function mail_password({ handle }) {
+    requireHandle(handle);
+    const stored = await tolerateMissing(
+      ssm.GetParameter({ Name: parameterOf(handle), WithDecryption: true }),
+    );
+    if (!stored) {
+      throw notFound("mailbox_not_found", "This person has no mail password yet.");
+    }
+    return mailAccess(handle, stored.Parameter.Value);
+  }
+
+  async function rotate_mail_password({ handle }) {
+    requireHandle(handle);
+    return mailAccess(handle, await replaceMailPassword(handle));
+  }
+
+  async function list() {
+    const [users, admins, mailboxes] = await Promise.all([
+      collect(
+        (PaginationToken) => cognito.ListUsers({ UserPoolId: pool, PaginationToken }),
+        "Users",
+        "PaginationToken",
+      ),
+      adminHandles(),
+      migadu.listMailboxes(),
+    ]);
+    const mailboxHandles = new Set(mailboxes.map((mailbox) => mailbox.local_part));
+    return {
+      people: users.map((user) => ({
+        handle: user.Username,
+        status: statusOf(user),
+        admin: admins.includes(user.Username),
+        recovery_email: recoveryEmail(user),
+        mailbox: mailboxHandles.has(user.Username),
+      })),
+    };
+  }
+
+  async function upsertMailbox(handle, password) {
+    const existing = await tolerateMissing(migadu.getMailbox(handle));
+    if (existing) {
+      await migadu.updateMailbox(handle, { password, ...MAILBOX_FLAGS });
+    } else {
+      await migadu.createMailbox({ name: handle, local_part: handle, password, ...MAILBOX_FLAGS });
+    }
+  }
+
+  async function ensureUser(handle, email) {
+    const attributes = [
+      { Name: "email", Value: email },
+      { Name: "email_verified", Value: "true" },
+    ];
+    const existing = await tolerateMissing(userCall("AdminGetUser", handle));
+    if (existing) {
+      await userCall("AdminUpdateUserAttributes", handle, { UserAttributes: attributes });
+      return false;
+    }
+    await userCall("AdminCreateUser", handle, {
+      UserAttributes: attributes,
+      DesiredDeliveryMediums: ["EMAIL"],
+    });
+    return true;
+  }
+
+  async function add({ handle, recovery_email, admin = false }) {
+    if (typeof admin !== "boolean") {
+      throw invalid("invalid_body", "admin must be true or false.");
+    }
+    requireHandle(handle);
+    if (reserved.has(handle)) {
+      throw invalid("reserved_handle", "This handle is reserved.");
+    }
+    if (typeof recovery_email !== "string" || !EMAIL.test(recovery_email)) {
+      throw invalid("invalid_email", "The recovery email is not a valid address.");
+    }
+    const aliases = await migadu.listAliases();
+    if (aliases.some((alias) => alias.local_part === handle)) {
+      throw conflict("alias_conflict", "An alias already uses this handle.");
+    }
+    const created = await ensureUser(handle, recovery_email);
+    const password = generatePassword(random);
+    await upsertMailbox(handle, password);
+    await storePassword(handle, password);
+    if (admin) {
+      await userCall("AdminAddUserToGroup", handle, { GroupName: adminGroup });
+    }
+    return { handle, address: addressOf(handle), created, admin };
+  }
+
+  async function resend({ handle }) {
+    requireHandle(handle);
+    const user = await userOrNotFound("AdminGetUser", handle);
+    if (user.UserStatus !== "FORCE_CHANGE_PASSWORD") {
+      throw conflict("not_invited", "Only a person who has not signed in yet can be sent the invitation again.");
+    }
+    await userOrNotFound("AdminCreateUser", handle, {
+      MessageAction: "RESEND",
+      DesiredDeliveryMediums: ["EMAIL"],
+    });
+    return { handle };
+  }
+
+  async function reset({ handle }) {
+    requireHandle(handle);
+    await userOrNotFound("AdminResetUserPassword", handle);
+    return { handle };
+  }
+
+  async function disable({ handle }) {
+    requireHandle(handle);
+    await refuseLastAdmin(handle);
+    await userOrNotFound("AdminDisableUser", handle);
+    await userCall("AdminUserGlobalSignOut", handle);
+    await tolerateNoMailbox(replaceMailPassword(handle));
+    return { handle };
+  }
+
+  async function enable({ handle }) {
+    requireHandle(handle);
+    await userOrNotFound("AdminEnableUser", handle);
+    return { handle };
+  }
+
+  async function grant_admin({ handle }) {
+    requireHandle(handle);
+    await userOrNotFound("AdminAddUserToGroup", handle, { GroupName: adminGroup });
+    return { handle, admin: true };
+  }
+
+  async function revoke_admin({ handle }) {
+    requireHandle(handle);
+    await refuseLastAdmin(handle);
+    await userOrNotFound("AdminRemoveUserFromGroup", handle, { GroupName: adminGroup });
+    await userCall("AdminUserGlobalSignOut", handle);
+    return { handle, admin: false };
+  }
+
+  async function refuseAliasTarget(handle) {
+    const address = addressOf(handle);
+    const alias = (await migadu.listAliases()).find((candidate) =>
+      destinationsOf(candidate).includes(address),
+    );
+    if (alias) {
+      throw conflict("alias_target", `The alias ${addressOf(alias.local_part)} delivers to this mailbox. Remove it first.`);
+    }
+  }
+
+  async function remove({ handle }) {
+    requireHandle(handle);
+    await refuseAliasTarget(handle);
+    await refuseLastAdmin(handle);
+    await tolerateMissing(userCall("AdminDeleteUser", handle));
+    await tolerateMissing(migadu.deleteMailbox(handle));
+    await tolerateMissing(ssm.DeleteParameter({ Name: parameterOf(handle) }));
+    return { handle };
+  }
+
+  return {
+    requireEnabled,
+    requireAdmin,
+    actions: {
+      me,
+      mail_password,
+      rotate_mail_password,
+      list,
+      add,
+      resend,
+      reset,
+      disable,
+      enable,
+      grant_admin,
+      revoke_admin,
+      delete: remove,
+    },
+  };
+}

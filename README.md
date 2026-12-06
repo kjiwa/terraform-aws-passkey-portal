@@ -2,11 +2,11 @@
 
 Terraform module and static page for a passkey sign-in portal on Amazon Cognito and CloudFront, with MTA-STS and TLS-RPT hosting.
 
-One `users` map creates the Cognito accounts. A person signs in at the domain's apex, with a passkey after the first password sign-in, and lands on tiles that link to the apps in `apps`. Cognito managed login serves `auth.<domain>`, and the same distribution serves the MTA-STS policy at `mta-sts.<domain>`.
+Accounts are created through the people backend (`people`) or the AWS CLI. A person signs in at the domain's apex, with a passkey after the first password sign-in, and lands on tiles that link to the apps in `apps`. Cognito managed login serves `auth.<domain>`, and the same distribution serves the MTA-STS policy at `mta-sts.<domain>`.
 
 ## What it builds
 
-- A Cognito user pool on the Essentials tier. Only administrators create accounts, passkeys require user verification, and the invitation goes to `<handle>@<domain>`.
+- A Cognito user pool on the Essentials tier. Only administrators create accounts, passkeys require user verification, and the invitation goes to the person's recovery address.
 - A public app client using the authorization code flow with PKCE. Managed login prompts for a passkey only at sign-up, so the signed-in page links to its passkey page for accounts an administrator created. The page keeps its ID token in `sessionStorage` and exchanges the code directly, so there is no backend. The page links to apps and gates nothing secret.
 - Optional confidential app clients, one per `oidc_clients` key, for apps that sign people in themselves over OIDC. They share the portal's managed login style. The `issuer` and `oidc_client_ids` outputs give an app its discovery URL and client ID, and it reads the client secret from Cognito with `DescribeUserPoolClient`, so no secret passes through a repository. The secret does sit in Terraform state, so the state backend needs matching access controls.
 - A private S3 bucket behind CloudFront with origin access control, HSTS, a strict CSP and TLS 1.2 or later.
@@ -36,7 +36,6 @@ module "portal" {
   }
 
   domain          = "example.com"
-  users           = { alice = {} }
   mx_hosts        = ["mx1.example.net", "mx2.example.net"]
   tls_rpt_address = "postmaster@example.com"
   apps            = { mail = { name = "Mail", url = "https://mail.example.net/" } }
@@ -44,6 +43,26 @@ module "portal" {
 ```
 
 See [examples/minimal](examples/minimal).
+
+## People
+
+Set `people` to build a backend that creates and manages people without Terraform: an `admins` Cognito group, an HTTP API with a JWT authorizer for the portal's client, a Lambda function behind it at `/api/*` on the apex, and the Migadu API key in SSM at `/<domain>/migadu-token`. Each person is a Cognito user and a Migadu mailbox with the same handle. The Cognito email is a recovery address, not the mailbox address. App clients from `oidc_clients` cannot read it, so it never reaches an app's tokens.
+
+Bootstrap: after the apply, create the first administrator.
+
+```sh
+scripts/people.sh --function "$(terraform output -raw people_function_name)" add <handle> <recovery-email> --admin
+```
+
+Invitations go to the recovery address. The person chooses one portal password and may add a passkey. Every later person is added the same way, from the People view in the portal (administrators only) or with the script. The script runs `aws lambda invoke` as the caller, so it needs lambda:InvokeFunction and the caller's own `AWS_PROFILE` and `AWS_REGION`; `PEOPLE_FUNCTION` replaces `--function`. Its commands are `list`, `add`, `resend`, `reset`, `disable`, `enable`, `grant-admin`, `revoke-admin` and `delete`.
+
+Each person gets a generated mailbox password, kept in SSM under `/<domain>/mail/<handle>`. Nobody chooses or types it. The account page shows it, and single sign-on webmail uses it. Only that page shows it; the console and the script never accept or print one. Disabling a person signs them out and replaces it. A disabled person's unexpired token gets 401 `account_disabled`, because every self action and administrator check asks Cognito whether the caller is enabled. The API never answers 403, because the distribution maps every 403 to the 404 page.
+
+`add` creates or updates the Cognito user first, then the mailbox, the stored password and the group, so a failed invitation leaves no mailbox behind. Running it again after any failure converges and sends no second invitation. `disable` refuses the last administrator. The Migadu token is cached for five minutes and re-read once on a Migadu 401, so a rotated `migadu_token_version` takes effect without a redeploy.
+
+`delete` removes the Cognito user, the mailbox and the stored password, and refuses while an alias delivers to the mailbox or when the person is the last administrator. It does not cover CryptPad team membership: remove the person from teams in CryptPad.
+
+`migadu_token` is ephemeral and written with a write-only argument, so it never enters state. Raise `migadu_token_version` to rotate it.
 
 ## First apply
 
@@ -70,6 +89,8 @@ Managed login accepts a logo only with explicit settings, so it keeps Cognito's 
 ```sh
 terraform init -backend=false && terraform test
 node --test 'web/tests/*.test.js'
+node --test 'lambda/tests/*.test.mjs'
+sh scripts/tests/run.sh
 ```
 
 <!-- BEGIN_TF_DOCS -->
@@ -78,6 +99,7 @@ node --test 'web/tests/*.test.js'
 | Name | Version |
 | ---- | ------- |
 | terraform | >= 1.15 |
+| archive | >= 2.7 |
 | aws | >= 6.75 |
 
 ## Resources
@@ -86,15 +108,25 @@ node --test 'web/tests/*.test.js'
 | ---- | ---- |
 | [aws_acm_certificate.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/acm_certificate) | resource |
 | [aws_acm_certificate_validation.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/acm_certificate_validation) | resource |
+| [aws_apigatewayv2_api.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/apigatewayv2_api) | resource |
+| [aws_apigatewayv2_authorizer.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/apigatewayv2_authorizer) | resource |
+| [aws_apigatewayv2_integration.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/apigatewayv2_integration) | resource |
+| [aws_apigatewayv2_route.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/apigatewayv2_route) | resource |
+| [aws_apigatewayv2_stage.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/apigatewayv2_stage) | resource |
 | [aws_cloudfront_distribution.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudfront_distribution) | resource |
 | [aws_cloudfront_origin_access_control.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudfront_origin_access_control) | resource |
 | [aws_cloudfront_response_headers_policy.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudfront_response_headers_policy) | resource |
+| [aws_cloudwatch_log_group.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_log_group) | resource |
 | [aws_cognito_managed_login_branding.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cognito_managed_login_branding) | resource |
-| [aws_cognito_user.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cognito_user) | resource |
+| [aws_cognito_user_group.admins](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cognito_user_group) | resource |
 | [aws_cognito_user_pool.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cognito_user_pool) | resource |
 | [aws_cognito_user_pool_client.oidc](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cognito_user_pool_client) | resource |
 | [aws_cognito_user_pool_client.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cognito_user_pool_client) | resource |
 | [aws_cognito_user_pool_domain.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cognito_user_pool_domain) | resource |
+| [aws_iam_role.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role) | resource |
+| [aws_iam_role_policy.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
+| [aws_lambda_function.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lambda_function) | resource |
+| [aws_lambda_permission.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lambda_permission) | resource |
 | [aws_s3_bucket.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket) | resource |
 | [aws_s3_bucket_policy.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_policy) | resource |
 | [aws_s3_bucket_public_access_block.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_public_access_block) | resource |
@@ -104,8 +136,17 @@ node --test 'web/tests/*.test.js'
 | [aws_s3_object.logo](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_object) | resource |
 | [aws_s3_object.mta_sts_policy](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_object) | resource |
 | [aws_s3_object.site](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_object) | resource |
+| [aws_ssm_parameter.migadu_token](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ssm_parameter) | resource |
+| [archive_file.people](https://registry.terraform.io/providers/hashicorp/archive/latest/docs/data-sources/file) | data source |
+| [aws_caller_identity.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/caller_identity) | data source |
+| [aws_cloudfront_cache_policy.disabled](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/cloudfront_cache_policy) | data source |
 | [aws_cloudfront_cache_policy.optimized](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/cloudfront_cache_policy) | data source |
+| [aws_cloudfront_origin_request_policy.all_viewer_except_host](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/cloudfront_origin_request_policy) | data source |
 | [aws_iam_policy_document.bucket](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
+| [aws_iam_policy_document.people](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
+| [aws_iam_policy_document.people_assume](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
+| [aws_partition.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/partition) | data source |
+| [aws_region.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/region) | data source |
 
 ## Inputs
 
@@ -114,14 +155,16 @@ node --test 'web/tests/*.test.js'
 | domain | Registered domain the portal serves at its apex, with auth. for Cognito managed login and mta-sts. for the mail policy. | `string` | n/a | yes |
 | mx\_hosts | Mail exchanger hostnames the MTA-STS policy lists, which must match the domain's MX records. | `list(string)` | n/a | yes |
 | tls\_rpt\_address | Address that receives SMTP TLS reports (RFC 8460). | `string` | n/a | yes |
-| users | People who may sign in, keyed by handle. Each handle is the Cognito username and the mailbox local part of its email address. | `map(object({}))` | n/a | yes |
 | apps | Tiles shown after sign-in, keyed by a stable name. | ```map(object({ name = string url = string }))``` | `{}` | no |
 | icon\_svg | SVG markup for the favicon, the page header mark and managed login's favicon; null serves a generic mark. | `string` | `null` | no |
 | login\_settings | Managed login style settings as a JSON document, as DescribeManagedLoginBrandingByClient returns them; null keeps Cognito's own style and ignores the icon and logo there. | `string` | `null` | no |
 | logo | Splash image on the sign-in page and managed login's form logo, as base64 bytes in a format a browser and Cognito both accept; null reuses the icon. | ```object({ content_base64 = string format = string })``` | `null` | no |
+| migadu\_token | Migadu API key the people backend uses, written to SSM without entering state; required when people is set. | `string` | `null` | no |
+| migadu\_token\_version | Increase to write migadu\_token to SSM again, because a write-only value is not compared with what is stored. | `number` | `1` | no |
 | mta\_sts\_max\_age | Seconds a sender may cache the MTA-STS policy. | `number` | `86400` | no |
 | mta\_sts\_mode | MTA-STS policy mode: testing reports failures without blocking delivery, enforce makes senders refuse unencrypted delivery. | `string` | `"testing"` | no |
 | oidc\_clients | Confidential OIDC clients for apps that sign people in with this pool, keyed by client name. Each app reads its secret from Cognito, so none appears here. | ```map(object({ callback_urls = list(string) logout_urls = optional(list(string), []) }))``` | `{}` | no |
+| people | Backend that creates and manages people from the portal or the AWS CLI; null builds none of it. | ```object({ migadu_username = string reserved_handles = optional(list(string), []) })``` | `null` | no |
 | theme\_css | CSS loaded after the portal's stylesheet, which overrides its design tokens (custom properties on :root); null leaves the defaults. | `string` | `null` | no |
 
 ## Outputs
@@ -131,5 +174,6 @@ node --test 'web/tests/*.test.js'
 | dns\_records | DNS records to publish at the domain's DNS host, as name, type and content with fully qualified names. |
 | issuer | OIDC issuer URL of the user pool, which an app's discovery request starts from. |
 | oidc\_client\_ids | App client ID of each oidc\_clients key. The secret is read from Cognito with DescribeUserPoolClient. |
+| people\_function\_name | Name of the people Lambda function for direct invocation, or null without the people input. |
 | user\_pool\_id | Cognito user pool ID, for listing and administering users with the AWS CLI. |
 <!-- END_TF_DOCS -->

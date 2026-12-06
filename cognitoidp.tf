@@ -36,13 +36,13 @@ resource "aws_cognito_user_pool" "this" {
     }
   }
 
-  # Accounts exist only through the users input.
+  # Accounts exist only through the people backend or the AWS CLI.
   admin_create_user_config {
     allow_admin_create_user_only = true
 
     invite_message_template {
       email_subject = "Your sign-in for ${var.domain}"
-      email_message = "Sign in at ${local.portal_url} with the username {username} and the temporary password {####}. You will be asked to choose a new password, and then to register a passkey."
+      email_message = "This email went to the recovery address kept for your account. Your username is your handle, {username}. Sign in at ${local.portal_url} with the temporary password {####}, then choose your own password at the portal and register a passkey."
       sms_message   = "Username {username}, temporary password {####}"
     }
   }
@@ -98,6 +98,8 @@ resource "aws_cognito_user_pool_client" "oidc" {
   callback_urls                        = each.value.callback_urls
   logout_urls                          = each.value.logout_urls
   prevent_user_existence_errors        = "ENABLED"
+  read_attributes                      = local.oidc_read_attributes
+  write_attributes                     = []
   enable_token_revocation              = true
 
   id_token_validity      = local.token_validity.id
@@ -144,17 +146,8 @@ resource "aws_cognito_managed_login_branding" "this" {
   depends_on = [aws_cognito_user_pool_domain.this]
 }
 
-# No password is set: Cognito generates a temporary one and emails it with the
-# invite template, so none reaches state or a repository.
-resource "aws_cognito_user" "this" {
-  for_each = var.users
-
-  user_pool_id             = aws_cognito_user_pool.this.id
-  username                 = each.key
-  desired_delivery_mediums = ["EMAIL"]
-
-  attributes = {
-    email          = "${each.key}@${var.domain}"
-    email_verified = "true"
-  }
+resource "aws_cognito_user_group" "admins" {
+  name         = "admins"
+  user_pool_id = aws_cognito_user_pool.this.id
+  description  = "May manage people through the portal."
 }

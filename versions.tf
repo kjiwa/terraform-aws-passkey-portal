@@ -9,5 +9,9 @@ terraform {
       # us-east-1, whatever the default provider's region is.
       configuration_aliases = [aws.us_east_1]
     }
+    archive = {
+      source  = "hashicorp/archive"
+      version = ">= 2.7"
+    }
   }
 }

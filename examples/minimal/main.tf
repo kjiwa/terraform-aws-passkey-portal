@@ -27,7 +27,6 @@ module "portal" {
   }
 
   domain          = "example.com"
-  users           = { alice = {} }
   mx_hosts        = ["mx1.example.net", "mx2.example.net"]
   tls_rpt_address = "postmaster@example.com"
 

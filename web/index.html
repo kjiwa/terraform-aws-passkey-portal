@@ -15,8 +15,15 @@
 <body>
   <header class="bar">
     <p class="host"><img class="mark" src="/icon.svg" alt="" width="28" height="28"><span id="host"></span></p>
+    <nav id="nav" class="nav" aria-label="Main" hidden>
+      <ul id="nav-links" class="nav-links"></ul>
+      <button type="button" id="sign-out" class="button">Sign out</button>
+    </nav>
   </header>
   <main>
+    <p id="status" class="notice" role="status"></p>
+    <p id="problem" class="notice problem" role="alert"></p>
+
     <section id="loading" data-view aria-busy="true">
       <h1 tabindex="-1">Loading</h1>
       <div class="skeleton" aria-hidden="true"></div>
@@ -29,13 +36,31 @@
       <button type="button" id="sign-in" class="button primary">Sign in</button>
     </section>
 
-    <section id="signed-in" data-view hidden>
+    <section id="home" data-view hidden>
       <h1 tabindex="-1" id="greeting">Welcome</h1>
-      <p class="lede" id="account"></p>
+      <p class="lede" id="home-account"></p>
       <ul class="tiles" id="tiles"></ul>
       <p class="lede" id="no-apps" hidden>No apps are set up yet.</p>
-      <p class="actions"><a id="add-passkey" class="link" href="#">Add a passkey</a> to sign in without a password.</p>
-      <button type="button" id="sign-out" class="button">Sign out</button>
+      <p class="actions"><a data-passkey class="link" href="#">Add a passkey</a> to sign in without a password.</p>
+    </section>
+
+    <section id="account" data-view hidden>
+      <h1 tabindex="-1">Account</h1>
+      <p class="lede">Your sign-in details and the settings for reading your mail in other apps.</p>
+      <div id="account-body"></div>
+    </section>
+
+    <section id="people" data-view hidden>
+      <h1 tabindex="-1">People</h1>
+      <p class="lede" id="people-count">Everyone who can sign in to this portal.</p>
+      <p class="actions"><button type="button" id="add-person" class="button primary">Add person</button></p>
+      <div id="people-body"></div>
+    </section>
+
+    <section id="not-found" data-view hidden>
+      <h1 tabindex="-1">That page does not exist</h1>
+      <p class="lede">Check the address, or go back to the start.</p>
+      <a class="button primary" href="#/">Go home</a>
     </section>
 
     <section id="error" data-view hidden>
@@ -44,5 +69,45 @@
       <button type="button" id="retry" class="button primary">Try again</button>
     </section>
   </main>
+
+  <dialog id="add-dialog" class="dialog" aria-labelledby="add-title">
+    <form id="add-form" class="dialog-body" novalidate>
+      <h2 id="add-title">Add a person</h2>
+      <p class="hint">They get an email at their recovery address with a link to choose a password.</p>
+
+      <div class="field">
+        <label for="add-handle">Username</label>
+        <input id="add-handle" name="handle" class="input" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="add-handle-hint add-handle-error" required>
+        <p id="add-handle-hint" class="hint">Becomes their mailbox address. Lowercase letters, digits and hyphens.</p>
+        <p id="add-handle-error" class="field-error"></p>
+      </div>
+
+      <div class="field">
+        <label for="add-email">Recovery email</label>
+        <input id="add-email" name="email" type="email" class="input" autocomplete="off" spellcheck="false" aria-describedby="add-email-hint add-email-error" required>
+        <p id="add-email-hint" class="hint">An address they already use, outside this portal.</p>
+        <p id="add-email-error" class="field-error"></p>
+      </div>
+
+      <label class="check"><input id="add-admin" type="checkbox"> Administrator</label>
+
+      <p id="add-problem" class="notice problem" role="alert"></p>
+      <div class="dialog-actions">
+        <button type="button" id="add-cancel" class="button">Cancel</button>
+        <button type="submit" id="add-submit" class="button primary">Add person</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-dialog" class="dialog" aria-labelledby="confirm-title" aria-describedby="confirm-body">
+    <form method="dialog" class="dialog-body">
+      <h2 id="confirm-title"></h2>
+      <div id="confirm-body"></div>
+      <div class="dialog-actions">
+        <button type="submit" value="cancel" id="confirm-cancel" class="button" autofocus>Cancel</button>
+        <button type="submit" value="confirm" id="confirm-ok" class="button primary"></button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

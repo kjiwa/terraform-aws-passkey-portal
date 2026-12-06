@@ -14,12 +14,17 @@
 
   --font-body: system-ui, sans-serif;
   --font-display: system-ui, sans-serif;
+  --font-mono: ui-monospace, monospace;
 
   --radius: 0.5rem;
   --mark: 1.75rem;
   --hero-aspect: 2 / 1;
   --target: 2.75rem;
   --measure: 40rem;
+  --row: 6.5rem;
+  --menu-width: 13rem;
+  --dialog-width: 28rem;
+  --check: 1.25rem;
 
   --bg: light-dark(#f6f7f9, #14161a);
   --surface: light-dark(#ffffff, #1e2127);
@@ -29,6 +34,8 @@
   --accent: light-dark(#1d4ed8, #8ab4ff);
   --on-accent: light-dark(#ffffff, #0b1220);
   --focus: light-dark(#1d4ed8, #8ab4ff);
+  --danger: light-dark(#b42318, #ff9a8f);
+  --scrim: light-dark(rgb(20 22 26 / 0.5), rgb(0 0 0 / 0.65));
 }
 
 *,
@@ -128,7 +135,8 @@ h1:focus {
 }
 
 a:focus-visible,
-button:focus-visible {
+button:focus-visible,
+input:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
@@ -194,6 +202,335 @@ button:focus-visible {
   50% {
     opacity: 0.5;
   }
+}
+
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: var(--space-2) auto 0;
+  max-width: var(--measure);
+  padding: 0 var(--space-3);
+}
+
+.nav-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.navlink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--target);
+  min-height: var(--target);
+  padding: 0 var(--space-1);
+  border-bottom: 3px solid transparent;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.navlink[aria-current="page"] {
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+
+.notice {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 0 var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.notice:empty {
+  display: none;
+}
+
+.notice.problem,
+.problem-text {
+  color: var(--danger);
+}
+
+.notice.problem {
+  border-color: var(--danger);
+}
+
+.problem-text {
+  margin: 0 0 var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.card {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.card h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+  line-height: 1.3;
+}
+
+.hint {
+  margin: 0 0 var(--space-3);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  margin: 0 0 var(--space-3);
+}
+
+.facts dt {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.facts dd {
+  margin: 0 0 var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.secret {
+  font-family: var(--font-mono);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+}
+
+.field {
+  margin: 0 0 var(--space-3);
+}
+
+.field label {
+  display: block;
+  margin: 0 0 var(--space-1);
+  font-weight: 600;
+}
+
+.field .hint {
+  margin: var(--space-1) 0 0;
+}
+
+.input {
+  display: block;
+  width: 100%;
+  min-height: var(--target);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.field-error {
+  margin: var(--space-1) 0 0;
+  color: var(--danger);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.field-error:empty {
+  display: none;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target);
+  margin: 0 0 var(--space-3);
+}
+
+.check input {
+  flex: none;
+  width: var(--check);
+  height: var(--check);
+  margin: 0;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border: 1px solid currentColor;
+  border-radius: var(--radius);
+  font-size: var(--text-sm);
+}
+
+.badge.active {
+  color: var(--accent);
+}
+
+.badge.invited {
+  color: var(--muted);
+}
+
+.badge.disabled {
+  color: var(--danger);
+}
+
+.badge.admin {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.rows {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-3);
+  min-height: var(--row);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.row.skeleton {
+  height: var(--row);
+}
+
+.row-main {
+  min-width: 0;
+}
+
+.row-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: 0 0 var(--space-1);
+}
+
+.row-title strong {
+  overflow-wrap: anywhere;
+}
+
+.row-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.menu {
+  position: relative;
+}
+
+.menu-trigger {
+  padding: 0 var(--space-3);
+}
+
+.menu-list {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 2;
+  width: var(--menu-width);
+  max-width: calc(100vw - 2 * var(--space-3));
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  list-style: none;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: var(--target);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-item:hover {
+  background: var(--bg);
+}
+
+.menu-item[data-key="delete"] {
+  color: var(--danger);
+}
+
+.dialog {
+  width: min(100% - 2 * var(--space-3), var(--dialog-width));
+  max-height: calc(100dvh - 2 * var(--space-3));
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  overflow: auto;
+}
+
+.dialog::backdrop {
+  background: var(--scrim);
+}
+
+.dialog-body {
+  padding: var(--space-4) var(--space-3);
+}
+
+.dialog h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.dialog p {
+  overflow-wrap: anywhere;
+}
+
+.dialog .notice {
+  position: static;
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
 }
 
 [hidden] {

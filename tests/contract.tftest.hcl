@@ -8,6 +8,8 @@ mock_provider "aws" {
   alias = "us_east_1"
 }
 
+mock_provider "archive" {}
+
 override_resource {
   target          = aws_acm_certificate.this
   override_during = plan
@@ -36,9 +38,17 @@ override_resource {
   }
 }
 
+override_resource {
+  target          = aws_apigatewayv2_api.this
+  override_during = plan
+  values = {
+    api_endpoint  = "https://abc123.execute-api.ca-central-1.amazonaws.com"
+    execution_arn = "arn:aws:execute-api:ca-central-1:123456789012:abc123"
+  }
+}
+
 variables {
   domain          = "example.com"
-  users           = { alice = {}, bob = {} }
   mx_hosts        = ["mx1.example.net", "mx2.example.net"]
   tls_rpt_address = "postmaster@example.com"
   apps = {
@@ -75,27 +85,6 @@ run "pool_is_invite_only_with_passkeys" {
   }
 }
 
-run "one_user_per_key_with_a_derived_email" {
-  command = plan
-  providers = {
-    aws           = aws
-    aws.us_east_1 = aws.us_east_1
-  }
-
-  assert {
-    condition     = toset(keys(aws_cognito_user.this)) == toset(["alice", "bob"])
-    error_message = "There is one Cognito user per users key."
-  }
-  assert {
-    condition     = aws_cognito_user.this["alice"].attributes["email"] == "alice@example.com"
-    error_message = "A user's email is the handle at the domain."
-  }
-  assert {
-    condition     = aws_cognito_user.this["alice"].password == null && aws_cognito_user.this["alice"].temporary_password == null
-    error_message = "No password is set, so none reaches state."
-  }
-}
-
 run "edge_serves_the_page_with_security_headers" {
   command = plan
   providers = {
@@ -125,7 +114,7 @@ run "serves_every_page_file_with_its_content_type" {
   }
 
   assert {
-    condition     = toset(keys(aws_s3_object.site)) == toset(["404.html", "app.js", "index.html", "pkce.js", "style.css", "theme-color.js", "token.js", "urls.js"])
+    condition     = toset(keys(aws_s3_object.site)) == toset(["404.html", "account-view.js", "add-person.js", "api.js", "app.js", "dialogs.js", "dom.js", "index.html", "menu.js", "notices.js", "people-view.js", "pkce.js", "profile.js", "router.js", "style.css", "theme-color.js", "token.js", "urls.js", "validate.js"])
     error_message = "Every html, js and css file in web/ is uploaded, and nothing from web/tests."
   }
   assert {
@@ -288,19 +277,6 @@ run "dns_records_cover_validation_and_every_host" {
   }
 }
 
-run "rejects_a_users_key_that_is_not_a_mailbox_name" {
-  command = plan
-  providers = {
-    aws           = aws
-    aws.us_east_1 = aws.us_east_1
-  }
-  variables {
-    users = { "Bad Name" = {} }
-  }
-
-  expect_failures = [var.users]
-}
-
 run "rejects_an_app_url_that_is_not_https" {
   command = plan
   providers = {
@@ -454,4 +430,138 @@ run "rejects_an_oidc_client_without_a_callback" {
   }
 
   expect_failures = [var.oidc_clients]
+}
+
+run "no_backend_without_people" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = length(aws_lambda_function.this) == 0 && length(aws_apigatewayv2_api.this) == 0 && length(aws_ssm_parameter.migadu_token) == 0 && length(aws_iam_role.this) == 0 && length(aws_cloudwatch_log_group.this) == 0
+    error_message = "Without people the module builds no backend."
+  }
+  assert {
+    condition     = length(aws_cloudfront_distribution.this.origin) == 1 && length(aws_cloudfront_distribution.this.ordered_cache_behavior) == 0
+    error_message = "Without people the distribution has only the bucket origin and no API behavior."
+  }
+  assert {
+    condition     = output.people_function_name == null
+    error_message = "Without people there is no function name."
+  }
+  assert {
+    condition     = aws_cognito_user_group.admins.name == "admins"
+    error_message = "The admins group exists whether or not the backend does."
+  }
+}
+
+run "people_builds_the_backend_behind_the_distribution" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    migadu_token = "token"
+    people       = { migadu_username = "admin@example.net", reserved_handles = ["postmaster"] }
+  }
+
+  assert {
+    condition     = aws_lambda_function.this[0].runtime == "nodejs24.x" && aws_lambda_function.this[0].architectures == tolist(["arm64"]) && aws_lambda_function.this[0].handler == "handler.handler" && aws_lambda_function.this[0].timeout == 29
+    error_message = "The function runs the handler on arm64 within API Gateway's timeout."
+  }
+  assert {
+    condition     = aws_lambda_function.this[0].environment[0].variables["ADMIN_GROUP"] == "admins" && aws_lambda_function.this[0].environment[0].variables["MAIL_PARAMETER_PREFIX"] == "/example.com/mail" && aws_lambda_function.this[0].environment[0].variables["RESERVED_HANDLES"] == "[\"postmaster\"]" && aws_lambda_function.this[0].environment[0].variables["MIGADU_TOKEN_PARAMETER"] == "/example.com/migadu-token"
+    error_message = "The function learns the group, the parameter locations and the reserved handles from its environment."
+  }
+  assert {
+    condition     = aws_cloudwatch_log_group.this[0].retention_in_days == 30
+    error_message = "Logs are kept for 30 days."
+  }
+  assert {
+    condition     = aws_apigatewayv2_api.this[0].protocol_type == "HTTP" && aws_apigatewayv2_route.this[0].route_key == "ANY /api/{proxy+}" && aws_apigatewayv2_route.this[0].authorization_type == "JWT"
+    error_message = "Every API route requires a JWT."
+  }
+  assert {
+    condition     = aws_apigatewayv2_authorizer.this[0].identity_sources == toset(["$request.header.Authorization"]) && length(aws_apigatewayv2_authorizer.this[0].jwt_configuration[0].audience) == 1
+    error_message = "The authorizer reads the Authorization header and accepts one audience, the portal client."
+  }
+  assert {
+    condition     = aws_apigatewayv2_integration.this[0].payload_format_version == "2.0" && aws_apigatewayv2_stage.this[0].name == "$default" && aws_apigatewayv2_stage.this[0].default_route_settings[0].throttling_burst_limit == 20 && aws_apigatewayv2_stage.this[0].default_route_settings[0].throttling_rate_limit == 10
+    error_message = "The stage deploys itself and throttles."
+  }
+  assert {
+    condition     = aws_cloudfront_distribution.this.ordered_cache_behavior[0].target_origin_id == "people" && aws_cloudfront_distribution.this.ordered_cache_behavior[0].path_pattern == "/api/*" && length(aws_cloudfront_distribution.this.ordered_cache_behavior[0].allowed_methods) == 7
+    error_message = "The distribution sends /api/* to the API with every method."
+  }
+  assert {
+    condition     = aws_cloudfront_distribution.this.ordered_cache_behavior[0].compress == false
+    error_message = "API responses are not compressed."
+  }
+}
+
+run "the_migadu_token_is_write_only" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    migadu_token = "token"
+    people       = { migadu_username = "admin@example.net" }
+  }
+
+  assert {
+    condition     = aws_ssm_parameter.migadu_token[0].type == "SecureString" && aws_ssm_parameter.migadu_token[0].name == "/example.com/migadu-token" && aws_ssm_parameter.migadu_token[0].value_wo_version == 1
+    error_message = "The token is a SecureString that rotates with its version, and is written through value_wo only."
+  }
+}
+
+run "people_without_a_token_is_rejected" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    people = { migadu_username = "admin@example.net" }
+  }
+
+  expect_failures = [aws_ssm_parameter.migadu_token]
+}
+
+run "rejects_a_reserved_handle_that_is_not_a_mailbox_name" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    migadu_token = "token"
+    people       = { migadu_username = "admin@example.net", reserved_handles = ["Bad Name"] }
+  }
+
+  expect_failures = [var.people]
+}
+
+run "app_clients_do_not_read_the_recovery_email" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    oidc_clients = { docs = { callback_urls = ["https://docs.example.com/ssoauth"] } }
+  }
+
+  assert {
+    condition     = !contains(aws_cognito_user_pool_client.oidc["docs"].read_attributes, "email") && !contains(aws_cognito_user_pool_client.oidc["docs"].read_attributes, "email_verified") && length(aws_cognito_user_pool_client.oidc["docs"].read_attributes) > 0
+    error_message = "An app's tokens must not carry the recovery email, and an empty list would allow every attribute."
+  }
+  assert {
+    condition     = length(aws_cognito_user_pool_client.oidc["docs"].write_attributes) == 0
+    error_message = "An app client writes no attributes."
+  }
 }

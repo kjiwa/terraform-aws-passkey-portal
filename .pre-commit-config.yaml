@@ -40,6 +40,12 @@ repos:
         entry: sh scripts/hygiene.sh
         language: system
         exclude: ^LICENSE$
+      - id: script-tests
+        name: script tests
+        entry: sh scripts/tests/run.sh
+        language: system
+        pass_filenames: false
+        files: ^scripts/
       - id: docs
         name: README module reference is current
         entry: sh scripts/docs.sh --check

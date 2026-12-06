@@ -15,6 +15,12 @@ locals {
     { for name, client in aws_cognito_user_pool_client.oidc : name => client.id },
   )
 
+  issuer = "https://${aws_cognito_user_pool.this.endpoint}"
+
+  # The recovery email stays out of an app's tokens; the portal's own client
+  # reads every attribute. An empty list would mean all of them.
+  oidc_read_attributes = ["preferred_username", "name"]
+
   mta_sts_policy = join("\n", concat(
     ["version: STSv1", "mode: ${var.mta_sts_mode}"],
     [for host in var.mx_hosts : "mx: ${host}"],
@@ -57,6 +63,13 @@ locals {
     FORM_LOGO   = { bytes = local.logo.content_base64, extension = upper(local.logo.format) }
     FAVICON_SVG = { bytes = base64encode(local.icon_svg), extension = "SVG" }
   }
+
+  people_enabled = var.people != null
+  people_origin  = "people"
+
+  people_function_name  = "people-${replace(var.domain, ".", "-")}"
+  mail_parameter_prefix = "/${var.domain}/mail"
+  people_api_domain     = local.people_enabled ? trimprefix(aws_apigatewayv2_api.this[0].api_endpoint, "https://") : null
 
   csp = join("; ", [
     "default-src 'none'",

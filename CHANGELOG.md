@@ -2,6 +2,28 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.5.0] - 2026-12-06
+
+### Added
+
+- Input `people` builds a backend for managing people: the `admins` group, an HTTP API with a JWT authorizer, a Lambda function behind `/api/*`, and the Migadu API key in SSM. Inputs `migadu_token` (ephemeral) and `migadu_token_version`.
+- Each person is a Cognito user and a Migadu mailbox. The mailbox password is generated and kept in SSM.
+- Account and People views in the portal. The People view is for administrators.
+- `scripts/people.sh` manages people from the command line through the function. Output `people_function_name`.
+- The `hashicorp/archive` provider is required.
+
+### Changed
+
+- Breaking: input `users` is removed. A `removed` block keeps the existing users in the pool.
+- Breaking: app clients from `oidc_clients` can read no email attribute and write no attribute, so the recovery email never reaches an app.
+- The invitation email says that it went to the recovery address and that the person chooses a password at the portal.
+
+### Migration
+
+- Set `people` and `migadu_token`, then apply. Existing Cognito users stay in the pool.
+- Run `scripts/people.sh add <handle> <recovery-email>` for each existing user, with `--admin` for the first administrator. `add` updates a person who already exists and creates the mailbox if it is missing; it replaces an existing mailbox's password with a generated one.
+- Apps that read `email` from an OIDC client's tokens get none; read the mailbox address from the handle instead.
+
 ## [0.4.0] - 2026-12-06
 
 ### Added
