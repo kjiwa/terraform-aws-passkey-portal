@@ -78,3 +78,32 @@ variable "tls_rpt_address" {
     error_message = "tls_rpt_address must be a plain email address without quotes, semicolons or commas, because it is published inside a TXT record as the rua=mailto: target."
   }
 }
+
+variable "icon_svg" {
+  description = "SVG markup for the favicon, the page header mark and managed login's favicon; null serves a generic mark."
+  type        = string
+  default     = null
+}
+
+variable "logo_svg" {
+  description = "SVG markup for the splash image on the sign-in page and managed login's form logo; null reuses the icon."
+  type        = string
+  default     = null
+}
+
+variable "theme_css" {
+  description = "CSS loaded after the portal's stylesheet, which overrides its design tokens (custom properties on :root); null leaves the defaults."
+  type        = string
+  default     = null
+}
+
+variable "login_settings" {
+  description = "Managed login style settings as a JSON document, as DescribeManagedLoginBrandingByClient returns them; null keeps Cognito's own style and ignores the icon and logo there."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.login_settings == null || can(jsondecode(var.login_settings))
+    error_message = "login_settings must be a JSON document, because Cognito rejects any other text."
+  }
+}

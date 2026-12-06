@@ -2,6 +2,18 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.2.0] - 2026-12-06
+
+### Added
+
+- Inputs `icon_svg`, `logo_svg`, `theme_css` and `login_settings`. The icon becomes the favicon and the page header mark, the logo becomes the sign-in splash image, and the CSS overrides the design tokens. With `login_settings`, the logo and icon also style managed login. Without them the page serves a generic mark and managed login keeps Cognito's style.
+- Design tokens `--font-body`, `--font-display`, `--mark` and `--hero-aspect`.
+
+### Changed
+
+- The `theme-color` meta tag is set from the page's background instead of two literals in the HTML, so a theme override cannot disagree with it.
+- The page title is the host name.
+
 ## [0.1.1] - 2026-12-06
 
 ### Added

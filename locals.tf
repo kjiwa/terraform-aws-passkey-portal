@@ -21,10 +21,27 @@ locals {
     html = "text/html; charset=utf-8"
     css  = "text/css; charset=utf-8"
     js   = "text/javascript; charset=utf-8"
+    svg  = "image/svg+xml"
   }
   site_files = {
     for file in fileset("${path.module}/web", "*.{${join(",", keys(local.content_types))}}") :
     file => local.content_types[reverse(split(".", file))[0]]
+  }
+
+  icon_svg  = coalesce(var.icon_svg, file("${path.module}/web/brand/icon.svg"))
+  logo_svg  = coalesce(var.logo_svg, local.icon_svg)
+  theme_css = coalesce(var.theme_css, file("${path.module}/web/brand/theme.css"))
+
+  brand_files = {
+    "icon.svg"  = { content = local.icon_svg, content_type = local.content_types.svg }
+    "logo.svg"  = { content = local.logo_svg, content_type = local.content_types.svg }
+    "theme.css" = { content = local.theme_css, content_type = local.content_types.css }
+  }
+
+  # Managed login accepts a logo only together with explicit settings.
+  login_assets = var.login_settings == null ? {} : {
+    FORM_LOGO   = local.logo_svg
+    FAVICON_SVG = local.icon_svg
   }
 
   csp = join("; ", [

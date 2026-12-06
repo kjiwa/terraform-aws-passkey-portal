@@ -7,12 +7,14 @@
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
-  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/theme.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
   <header class="bar">
-    <p class="host" id="host"></p>
+    <p class="host"><img class="mark" src="/icon.svg" alt="" width="28" height="28"><span id="host"></span></p>
   </header>
   <main>
     <section id="loading" data-view aria-busy="true">
@@ -21,6 +23,7 @@
     </section>
 
     <section id="signed-out" data-view hidden>
+      <img class="hero" src="/logo.svg" alt="" width="480" height="240">
       <h1 tabindex="-1">Sign in</h1>
       <p class="lede">Use your passkey, or your username and password the first time.</p>
       <button type="button" id="sign-in" class="button primary">Sign in</button>
