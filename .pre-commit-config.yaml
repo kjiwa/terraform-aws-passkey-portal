@@ -1,0 +1,48 @@
+repos:
+  - repo: https://github.com/antonbabenko/pre-commit-terraform
+    rev: v1.109.5
+    hooks:
+      - id: terraform_fmt
+      - id: terraform_validate
+        # Parallel `terraform init` races on TF_PLUGIN_CACHE_DIR in CI
+        # (hashicorp/terraform#31964).
+        args:
+          # Re-init once when a cached provider no longer matches the lock file.
+          # First, because terraform_validate.sh does not trim the space the
+          # hook framework puts before later --hook-config entries.
+          - --hook-config=--retry-once-with-cleanup=true
+          - --hook-config=--parallelism-limit=1
+        # The root module declares configuration_aliases, which cannot bind
+        # when a module is validated standalone as this hook does -- there is
+        # no caller to supply the alias (hashicorp/terraform#28490). tflint
+        # still lints it directly, and CI validates examples/minimal and runs
+        # terraform test to cover it in context.
+        exclude: ^[^/]+\.tf$
+      - id: terraform_tflint
+        args:
+          - --args=--config=__GIT_WORKING_DIR__/.tflint.hcl
+
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.11.0.1
+    hooks:
+      - id: shellcheck
+        args: [-x]
+
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint
+
+  - repo: local
+    hooks:
+      - id: hygiene
+        name: hygiene
+        entry: sh scripts/hygiene.sh
+        language: system
+        exclude: ^LICENSE$
+      - id: docs
+        name: README module reference is current
+        entry: sh scripts/docs.sh --check
+        language: system
+        pass_filenames: false
+        files: ^([^/]+\.tf|\.terraform-docs\.yml|README\.md)$

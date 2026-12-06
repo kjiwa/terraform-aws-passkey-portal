@@ -1,0 +1,245 @@
+mock_provider "aws" {
+  mock_data "aws_iam_policy_document" {
+    defaults = { json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}" }
+  }
+}
+
+mock_provider "aws" {
+  alias = "us_east_1"
+}
+
+override_resource {
+  target          = aws_acm_certificate.this
+  override_during = plan
+  values = {
+    arn = "arn:aws:acm:us-east-1:123456789012:certificate/11111111-aaaa-bbbb-cccc-dddddddddddd"
+    domain_validation_options = [
+      { domain_name = "example.com", resource_record_name = "_a.example.com.", resource_record_type = "CNAME", resource_record_value = "_a.acm.example." },
+      { domain_name = "auth.example.com", resource_record_name = "_b.auth.example.com.", resource_record_type = "CNAME", resource_record_value = "_b.acm.example." },
+    ]
+  }
+}
+
+override_resource {
+  target          = aws_acm_certificate_validation.this
+  override_during = plan
+  values = {
+    certificate_arn = "arn:aws:acm:us-east-1:123456789012:certificate/11111111-aaaa-bbbb-cccc-dddddddddddd"
+  }
+}
+
+override_resource {
+  target          = aws_cognito_user_pool_domain.this
+  override_during = plan
+  values = {
+    cloudfront_distribution = "d1111111111111.cloudfront.net"
+  }
+}
+
+variables {
+  domain          = "example.com"
+  users           = { alice = {}, bob = {} }
+  mx_hosts        = ["mx1.example.net", "mx2.example.net"]
+  tls_rpt_address = "postmaster@example.com"
+  apps = {
+    mail = { name = "Mail", url = "https://mail.example.net/" }
+  }
+}
+
+run "pool_is_invite_only_with_passkeys" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = aws_cognito_user_pool.this.admin_create_user_config[0].allow_admin_create_user_only
+    error_message = "Only administrators may create accounts."
+  }
+  assert {
+    condition     = aws_cognito_user_pool.this.user_pool_tier == "ESSENTIALS" && contains(aws_cognito_user_pool.this.sign_in_policy[0].allowed_first_auth_factors, "WEB_AUTHN")
+    error_message = "Passkeys need the Essentials tier and WEB_AUTHN as a first factor."
+  }
+  assert {
+    condition     = aws_cognito_user_pool.this.web_authn_configuration[0].user_verification == "required"
+    error_message = "A passkey must verify the user."
+  }
+  assert {
+    condition     = aws_cognito_user_pool_client.this.generate_secret == false && aws_cognito_user_pool_client.this.allowed_oauth_flows == toset(["code"])
+    error_message = "The client is public and uses the authorization code flow."
+  }
+  assert {
+    condition     = aws_cognito_user_pool_domain.this.domain == "auth.example.com" && aws_cognito_user_pool_domain.this.managed_login_version == 2
+    error_message = "Managed login v2 serves from the auth host."
+  }
+}
+
+run "one_user_per_key_with_a_derived_email" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = toset(keys(aws_cognito_user.this)) == toset(["alice", "bob"])
+    error_message = "There is one Cognito user per users key."
+  }
+  assert {
+    condition     = aws_cognito_user.this["alice"].attributes["email"] == "alice@example.com"
+    error_message = "A user's email is the handle at the domain."
+  }
+  assert {
+    condition     = aws_cognito_user.this["alice"].password == null && aws_cognito_user.this["alice"].temporary_password == null
+    error_message = "No password is set, so none reaches state."
+  }
+}
+
+run "edge_serves_the_page_with_security_headers" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = aws_cloudfront_distribution.this.aliases == toset(["example.com", "mta-sts.example.com"])
+    error_message = "The distribution answers for the apex and the MTA-STS host."
+  }
+  assert {
+    condition     = strcontains(aws_cloudfront_response_headers_policy.this.security_headers_config[0].content_security_policy[0].content_security_policy, "connect-src 'self' https://auth.example.com") && strcontains(aws_cloudfront_response_headers_policy.this.security_headers_config[0].content_security_policy[0].content_security_policy, "frame-ancestors 'none'")
+    error_message = "The CSP allows only the auth host for connections and forbids framing."
+  }
+  assert {
+    condition     = aws_cognito_user_pool_client.this.callback_urls == toset(["https://example.com/"])
+    error_message = "The client redirects only to the portal."
+  }
+}
+
+run "mta_sts_policy_lists_every_mx_host" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = aws_s3_object.mta_sts_policy.content == "version: STSv1\nmode: testing\nmx: mx1.example.net\nmx: mx2.example.net\nmax_age: 86400\n"
+    error_message = "The policy is the RFC 8461 key-value body in testing mode."
+  }
+  assert {
+    condition     = aws_s3_object.mta_sts_policy.content_type == "text/plain; charset=utf-8"
+    error_message = "Senders require text/plain."
+  }
+}
+
+run "dns_records_cover_validation_and_every_host" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = length(output.dns_records) == 7
+    error_message = "Expected two validation records, three CNAMEs and two TXT records."
+  }
+  assert {
+    condition     = toset([for r in output.dns_records : r.name]) == toset(["_a.example.com", "_b.auth.example.com", "example.com", "mta-sts.example.com", "auth.example.com", "_mta-sts.example.com", "_smtp._tls.example.com"])
+    error_message = "Every record name is fully qualified without a trailing dot."
+  }
+  assert {
+    condition     = one([for r in output.dns_records : r.content if r.name == "_smtp._tls.example.com"]) == "\"v=TLSRPTv1; rua=mailto:postmaster@example.com\""
+    error_message = "TLS-RPT names the report address."
+  }
+}
+
+run "rejects_a_users_key_that_is_not_a_mailbox_name" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    users = { "Bad Name" = {} }
+  }
+
+  expect_failures = [var.users]
+}
+
+run "rejects_an_app_url_that_is_not_https" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    apps = { mail = { name = "Mail", url = "http://mail.example.net/" } }
+  }
+
+  expect_failures = [var.apps]
+}
+
+run "rejects_an_unknown_mta_sts_mode" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    mta_sts_mode = "strict"
+  }
+
+  expect_failures = [var.mta_sts_mode]
+}
+
+run "rejects_a_domain_too_long_for_the_origin_access_control_name" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    domain = "a-subdomain-that-is-far-too-long-for-the-cloudfront-name.example.com"
+  }
+
+  expect_failures = [var.domain]
+}
+
+run "accepts_a_punycode_tld" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    domain = "example.xn--p1ai"
+  }
+}
+
+run "rejects_an_mx_host_that_could_break_the_policy_file" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    mx_hosts = ["mx1.example.net\nmode: none"]
+  }
+
+  expect_failures = [var.mx_hosts]
+}
+
+run "rejects_a_report_address_that_could_break_the_txt_record" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    tls_rpt_address = "a\"b@example.com"
+  }
+
+  expect_failures = [var.tls_rpt_address]
+}
