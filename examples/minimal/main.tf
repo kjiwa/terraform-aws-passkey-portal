@@ -34,6 +34,10 @@ module "portal" {
   apps = {
     mail = { name = "Mail", url = "https://mail.example.net/" }
   }
+
+  oidc_clients = {
+    docs = { callback_urls = ["https://docs.example.com/ssoauth"] }
+  }
 }
 
 output "dns_records" {

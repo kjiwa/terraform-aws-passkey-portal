@@ -8,6 +8,7 @@ One `users` map creates the Cognito accounts. A person signs in at the domain's 
 
 - A Cognito user pool on the Essentials tier. Only administrators create accounts, passkeys require user verification, and the invitation goes to `<handle>@<domain>`.
 - A public app client using the authorization code flow with PKCE. Managed login prompts for a passkey only at sign-up, so the signed-in page links to its passkey page for accounts an administrator created. The page keeps its ID token in `sessionStorage` and exchanges the code directly, so there is no backend. The page links to apps and gates nothing secret.
+- Optional confidential app clients, one per `oidc_clients` key, for apps that sign people in themselves over OIDC. They share the portal's managed login style. The `issuer` and `oidc_client_ids` outputs give an app its discovery URL and client ID, and it reads the client secret from Cognito with `DescribeUserPoolClient`, so no secret passes through a repository. The secret does sit in Terraform state, so the state backend needs matching access controls.
 - A private S3 bucket behind CloudFront with origin access control, HSTS, a strict CSP and TLS 1.2 or later.
 - One ACM certificate in us-east-1 for the apex, `auth.` and `mta-sts.`.
 - An MTA-STS policy at `https://mta-sts.<domain>/.well-known/mta-sts.txt`. Publish the `_mta-sts` and `_smtp._tls` TXT records from the `dns_records` output.
@@ -91,6 +92,7 @@ node --test 'web/tests/*.test.js'
 | [aws_cognito_managed_login_branding.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cognito_managed_login_branding) | resource |
 | [aws_cognito_user.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cognito_user) | resource |
 | [aws_cognito_user_pool.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cognito_user_pool) | resource |
+| [aws_cognito_user_pool_client.oidc](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cognito_user_pool_client) | resource |
 | [aws_cognito_user_pool_client.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cognito_user_pool_client) | resource |
 | [aws_cognito_user_pool_domain.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cognito_user_pool_domain) | resource |
 | [aws_s3_bucket.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket) | resource |
@@ -119,6 +121,7 @@ node --test 'web/tests/*.test.js'
 | logo | Splash image on the sign-in page and managed login's form logo, as base64 bytes in a format a browser and Cognito both accept; null reuses the icon. | ```object({ content_base64 = string format = string })``` | `null` | no |
 | mta\_sts\_max\_age | Seconds a sender may cache the MTA-STS policy. | `number` | `86400` | no |
 | mta\_sts\_mode | MTA-STS policy mode: testing reports failures without blocking delivery, enforce makes senders refuse unencrypted delivery. | `string` | `"testing"` | no |
+| oidc\_clients | Confidential OIDC clients for apps that sign people in with this pool, keyed by client name. Each app reads its secret from Cognito, so none appears here. | ```map(object({ callback_urls = list(string) logout_urls = optional(list(string), []) }))``` | `{}` | no |
 | theme\_css | CSS loaded after the portal's stylesheet, which overrides its design tokens (custom properties on :root); null leaves the defaults. | `string` | `null` | no |
 
 ## Outputs
@@ -126,5 +129,7 @@ node --test 'web/tests/*.test.js'
 | Name | Description |
 | ---- | ----------- |
 | dns\_records | DNS records to publish at the domain's DNS host, as name, type and content with fully qualified names. |
+| issuer | OIDC issuer URL of the user pool, which an app's discovery request starts from. |
+| oidc\_client\_ids | App client ID of each oidc\_clients key. The secret is read from Cognito with DescribeUserPoolClient. |
 | user\_pool\_id | Cognito user pool ID, for listing and administering users with the AWS CLI. |
 <!-- END_TF_DOCS -->
