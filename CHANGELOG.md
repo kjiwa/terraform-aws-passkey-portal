@@ -2,6 +2,12 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.3.1] - 2026-12-06
+
+### Fixed
+
+- `logo` rejected every real image: its base64 check decoded the bytes as text, which fails for binary data. It now checks the base64 alphabet and padding.
+
 ## [0.3.0] - 2026-12-06
 
 ### Changed

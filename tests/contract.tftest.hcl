@@ -207,6 +207,23 @@ run "rejects_a_logo_format_the_page_cannot_serve" {
   expect_failures = [var.logo]
 }
 
+run "accepts_binary_logo_bytes" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    # Decodes to 0xFF 0xEF, which is not valid UTF-8, like a real image.
+    logo = { content_base64 = "/+8=", format = "png" }
+  }
+
+  assert {
+    condition     = aws_s3_object.logo.content_type == "image/png"
+    error_message = "Image bytes are not text, so validation must not decode them as text."
+  }
+}
+
 run "rejects_a_logo_that_is_not_base64" {
   command = plan
   providers = {
