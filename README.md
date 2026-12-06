@@ -77,6 +77,7 @@ Managed login accepts a logo only with explicit settings, so it keeps Cognito's 
 ```sh
 terraform init -backend=false && terraform test
 node --test 'web/tests/*.test.js'
+node --test 'lambda/tests/*.test.mjs'
 ```
 
 <!-- BEGIN_TF_DOCS -->
