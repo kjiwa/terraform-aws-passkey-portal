@@ -1,0 +1,112 @@
+resource "aws_cognito_user_pool" "this" {
+  name                = var.domain
+  user_pool_tier      = "ESSENTIALS"
+  deletion_protection = "ACTIVE"
+
+  auto_verified_attributes = ["email"]
+
+  username_configuration {
+    case_sensitive = false
+  }
+
+  # Passkeys need choice-based sign-in, and WEB_AUTHN needs another first
+  # factor beside it. Managed login v2 offers passkey registration.
+  sign_in_policy {
+    allowed_first_auth_factors = ["PASSWORD", "WEB_AUTHN"]
+  }
+
+  web_authn_configuration {
+    relying_party_id  = var.domain
+    user_verification = "required"
+  }
+
+  password_policy {
+    minimum_length                   = 14
+    require_lowercase                = true
+    require_uppercase                = true
+    require_numbers                  = true
+    require_symbols                  = true
+    temporary_password_validity_days = 7
+  }
+
+  account_recovery_setting {
+    recovery_mechanism {
+      name     = "verified_email"
+      priority = 1
+    }
+  }
+
+  # Accounts exist only through the users input.
+  admin_create_user_config {
+    allow_admin_create_user_only = true
+
+    invite_message_template {
+      email_subject = "Your sign-in for ${var.domain}"
+      email_message = "Sign in at ${local.portal_url} with the username {username} and the temporary password {####}. You will be asked to choose a new password, and then to register a passkey."
+      sms_message   = "Username {username}, temporary password {####}"
+    }
+  }
+
+  email_configuration {
+    email_sending_account = "COGNITO_DEFAULT"
+  }
+}
+
+# A public client: the page runs in a browser, so it holds no secret and
+# proves the code exchange with PKCE.
+resource "aws_cognito_user_pool_client" "this" {
+  name         = "portal"
+  user_pool_id = aws_cognito_user_pool.this.id
+
+  generate_secret                      = false
+  explicit_auth_flows                  = ["ALLOW_USER_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"]
+  allowed_oauth_flows                  = ["code"]
+  allowed_oauth_flows_user_pool_client = true
+  allowed_oauth_scopes                 = ["openid", "email", "profile"]
+  supported_identity_providers         = ["COGNITO"]
+  callback_urls                        = [local.portal_url]
+  logout_urls                          = [local.portal_url]
+  prevent_user_existence_errors        = "ENABLED"
+  enable_token_revocation              = true
+
+  id_token_validity      = 60
+  access_token_validity  = 60
+  refresh_token_validity = 12
+
+  token_validity_units {
+    id_token      = "minutes"
+    access_token  = "minutes"
+    refresh_token = "hours"
+  }
+}
+
+resource "aws_cognito_user_pool_domain" "this" {
+  domain                = local.auth_host
+  user_pool_id          = aws_cognito_user_pool.this.id
+  certificate_arn       = aws_acm_certificate_validation.this.certificate_arn
+  managed_login_version = 2
+}
+
+resource "aws_cognito_managed_login_branding" "this" {
+  user_pool_id = aws_cognito_user_pool.this.id
+  client_id    = aws_cognito_user_pool_client.this.id
+
+  use_cognito_provided_values = true
+
+  depends_on = [aws_cognito_user_pool_domain.this]
+}
+
+# No password is set: Cognito generates a temporary one and emails it with the
+# invite template, so none reaches state or a repository.
+resource "aws_cognito_user" "this" {
+  for_each = var.users
+
+  user_pool_id             = aws_cognito_user_pool.this.id
+  username                 = each.key
+  desired_delivery_mediums = ["EMAIL"]
+
+  attributes = {
+    email          = "${each.key}@${var.domain}"
+    email_verified = "true"
+  }
+}

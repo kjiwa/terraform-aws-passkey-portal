@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in</title>
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="bar">
+    <p class="host" id="host"></p>
+  </header>
+  <main>
+    <section id="loading" data-view aria-busy="true">
+      <h1 tabindex="-1">Loading</h1>
+      <div class="skeleton" aria-hidden="true"></div>
+    </section>
+
+    <section id="signed-out" data-view hidden>
+      <h1 tabindex="-1">Sign in</h1>
+      <p class="lede">Use your passkey, or your username and password the first time.</p>
+      <button type="button" id="sign-in" class="button primary">Sign in</button>
+    </section>
+
+    <section id="signed-in" data-view hidden>
+      <h1 tabindex="-1" id="greeting">Welcome</h1>
+      <p class="lede" id="account"></p>
+      <ul class="tiles" id="tiles"></ul>
+      <p class="lede" id="no-apps" hidden>No apps are set up yet.</p>
+      <button type="button" id="sign-out" class="button">Sign out</button>
+    </section>
+
+    <section id="error" data-view hidden>
+      <h1 tabindex="-1">Something went wrong</h1>
+      <p class="lede" id="error-text" role="alert"></p>
+      <button type="button" id="retry" class="button primary">Try again</button>
+    </section>
+  </main>
+</body>
+</html>

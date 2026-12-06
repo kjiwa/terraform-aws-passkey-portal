@@ -1,0 +1,11 @@
+# Deliberate cost and architecture trade-offs.
+
+# Portal bucket: SSE-S3 (AES256) encrypted. It holds the public page and the
+# public MTA-STS policy, and a CMK adds cost and key-policy upkeep for nothing
+# a reader could not already download.
+AVD-AWS-0132
+
+# No WAF in front of CloudFront: the origin is a few static files and a
+# sign-in redirect, and a web ACL costs more each month than the rest of this
+# module.
+AVD-AWS-0011

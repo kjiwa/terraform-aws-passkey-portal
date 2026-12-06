@@ -1,0 +1,80 @@
+variable "domain" {
+  description = "Registered domain the portal serves at its apex, with auth. for Cognito managed login and mta-sts. for the mail policy."
+  type        = string
+
+  validation {
+    condition     = length(var.domain) <= 57 && can(regex("^${local.hostname_pattern}$", var.domain))
+    error_message = "The domain must be a lowercase registered domain such as example.com of at most 57 characters, because it becomes the apex host, the certificate name, the mail address domain and part of CloudFront's 64-character origin access control name."
+  }
+}
+
+variable "users" {
+  description = "People who may sign in, keyed by handle. Each handle is the Cognito username and the mailbox local part of its email address."
+  type        = map(object({}))
+
+  validation {
+    condition     = alltrue([for handle in keys(var.users) : can(regex("^[a-z][a-z0-9-]{0,30}$", handle))])
+    error_message = "A users key must be a lowercase mailbox local part of up to 31 letters, digits and hyphens that starts with a letter, because it is also the email address the invitation is sent to."
+  }
+}
+
+variable "apps" {
+  description = "Tiles shown after sign-in, keyed by a stable name."
+  type = map(object({
+    name = string
+    url  = string
+  }))
+  default = {}
+
+  validation {
+    condition     = alltrue([for app in values(var.apps) : startswith(app.url, "https://")])
+    error_message = "Every apps url must start with https://, because the portal links to it from a page served over HTTPS."
+  }
+}
+
+variable "mx_hosts" {
+  description = "Mail exchanger hostnames the MTA-STS policy lists, which must match the domain's MX records."
+  type        = list(string)
+
+  validation {
+    condition     = length(var.mx_hosts) > 0
+    error_message = "mx_hosts needs at least one hostname, because a policy with no mx line makes every sender reject the domain's mail."
+  }
+
+  validation {
+    condition     = alltrue([for host in var.mx_hosts : can(regex("^(\\*\\.)?${local.hostname_pattern}$", host))])
+    error_message = "Every mx_hosts entry must be a lowercase hostname, optionally starting with *., because it is written as a line of the policy file."
+  }
+}
+
+variable "mta_sts_mode" {
+  description = "MTA-STS policy mode: testing reports failures without blocking delivery, enforce makes senders refuse unencrypted delivery."
+  type        = string
+  default     = "testing"
+
+  validation {
+    condition     = contains(["testing", "enforce", "none"], var.mta_sts_mode)
+    error_message = "mta_sts_mode must be testing, enforce or none, because those are the modes RFC 8461 defines."
+  }
+}
+
+variable "mta_sts_max_age" {
+  description = "Seconds a sender may cache the MTA-STS policy."
+  type        = number
+  default     = 86400
+
+  validation {
+    condition     = var.mta_sts_max_age >= 86400 && var.mta_sts_max_age <= 31557600
+    error_message = "mta_sts_max_age must be between one day and one year, because shorter values defeat caching and RFC 8461 caps the value at 31557600."
+  }
+}
+
+variable "tls_rpt_address" {
+  description = "Address that receives SMTP TLS reports (RFC 8460)."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9._%+-]+@${local.hostname_pattern}$", var.tls_rpt_address))
+    error_message = "tls_rpt_address must be a plain email address without quotes, semicolons or commas, because it is published inside a TXT record as the rua=mailto: target."
+  }
+}

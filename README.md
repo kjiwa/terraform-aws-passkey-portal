@@ -1,2 +1,118 @@
 # terraform-aws-passkey-portal
+
 Terraform module and static page for a passkey sign-in portal on Amazon Cognito and CloudFront, with MTA-STS and TLS-RPT hosting.
+
+One `users` map creates the Cognito accounts. A person signs in at the domain's apex, with a passkey after the first password sign-in, and lands on tiles that link to the apps in `apps`. Cognito managed login serves `auth.<domain>`, and the same distribution serves the MTA-STS policy at `mta-sts.<domain>`.
+
+## What it builds
+
+- A Cognito user pool on the Essentials tier. Only administrators create accounts, passkeys require user verification, and the invitation goes to `<handle>@<domain>`.
+- A public app client using the authorization code flow with PKCE. The page keeps its ID token in `sessionStorage` and exchanges the code directly, so there is no backend. The page links to apps and gates nothing secret.
+- A private S3 bucket behind CloudFront with origin access control, HSTS, a strict CSP and TLS 1.2 or later.
+- One ACM certificate in us-east-1 for the apex, `auth.` and `mta-sts.`.
+- An MTA-STS policy at `https://mta-sts.<domain>/.well-known/mta-sts.txt`. Publish the `_mta-sts` and `_smtp._tls` TXT records from the `dns_records` output.
+
+The module has no provider, backend or DNS zone. The caller passes both AWS providers and publishes `dns_records` wherever the domain's DNS lives. That host must accept a CNAME at the zone apex next to the apex MX and TXT records (CNAME flattening, as Cloudflare and Route 53 alias records provide), because the portal and the Cognito custom domain both need the apex to resolve to addresses.
+
+## Usage
+
+```hcl
+provider "aws" {
+  region = "ca-central-1"
+}
+
+provider "aws" {
+  alias  = "us_east_1"
+  region = "us-east-1"
+}
+
+module "portal" {
+  source = "git::https://github.com/kjiwa/terraform-aws-passkey-portal.git?ref=<commit sha>" # vX.Y.Z
+
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  domain          = "example.com"
+  users           = { alice = {} }
+  mx_hosts        = ["mx1.example.net", "mx2.example.net"]
+  tls_rpt_address = "postmaster@example.com"
+  apps            = { mail = { name = "Mail", url = "https://mail.example.net/" } }
+}
+```
+
+See [examples/minimal](examples/minimal).
+
+## First apply
+
+The certificate, the distribution and the Cognito domain each wait on a DNS record that only exists after the step before it, so the first apply runs in stages. Publish the records from `dns_records` between them.
+
+1. Apply `aws_acm_certificate.this`, then publish the validation records.
+2. Apply `aws_acm_certificate_validation.this`, `aws_cloudfront_distribution.this`, `aws_s3_bucket_policy.this`, `aws_s3_object.site` and `aws_s3_object.mta_sts_policy`, then publish the apex and `mta-sts` CNAMEs and the two TXT records. Cognito requires the parent domain to resolve before it accepts a custom domain.
+3. Apply everything, then publish the `auth` CNAME.
+
+Later applies need no staging.
+
+## MTA-STS
+
+`mta_sts_mode` defaults to `testing`, which reports failures through TLS-RPT without blocking delivery. Move it to `enforce` after the reports show no failures. The policy id derives from the policy text, so changing the mode or MX hosts makes senders fetch it again.
+
+## Testing
+
+```sh
+terraform init -backend=false && terraform test
+node --test 'web/tests/*.test.js'
+```
+
+<!-- BEGIN_TF_DOCS -->
+## Requirements
+
+| Name | Version |
+| ---- | ------- |
+| terraform | >= 1.15 |
+| aws | >= 6.75 |
+
+## Resources
+
+| Name | Type |
+| ---- | ---- |
+| [aws_acm_certificate.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/acm_certificate) | resource |
+| [aws_acm_certificate_validation.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/acm_certificate_validation) | resource |
+| [aws_cloudfront_distribution.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudfront_distribution) | resource |
+| [aws_cloudfront_origin_access_control.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudfront_origin_access_control) | resource |
+| [aws_cloudfront_response_headers_policy.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudfront_response_headers_policy) | resource |
+| [aws_cognito_managed_login_branding.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cognito_managed_login_branding) | resource |
+| [aws_cognito_user.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cognito_user) | resource |
+| [aws_cognito_user_pool.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cognito_user_pool) | resource |
+| [aws_cognito_user_pool_client.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cognito_user_pool_client) | resource |
+| [aws_cognito_user_pool_domain.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cognito_user_pool_domain) | resource |
+| [aws_s3_bucket.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket) | resource |
+| [aws_s3_bucket_policy.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_policy) | resource |
+| [aws_s3_bucket_public_access_block.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_public_access_block) | resource |
+| [aws_s3_bucket_server_side_encryption_configuration.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_server_side_encryption_configuration) | resource |
+| [aws_s3_object.config](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_object) | resource |
+| [aws_s3_object.mta_sts_policy](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_object) | resource |
+| [aws_s3_object.site](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_object) | resource |
+| [aws_cloudfront_cache_policy.optimized](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/cloudfront_cache_policy) | data source |
+| [aws_iam_policy_document.bucket](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
+
+## Inputs
+
+| Name | Description | Type | Default | Required |
+| ---- | ----------- | ---- | ------- | :------: |
+| domain | Registered domain the portal serves at its apex, with auth. for Cognito managed login and mta-sts. for the mail policy. | `string` | n/a | yes |
+| mx\_hosts | Mail exchanger hostnames the MTA-STS policy lists, which must match the domain's MX records. | `list(string)` | n/a | yes |
+| tls\_rpt\_address | Address that receives SMTP TLS reports (RFC 8460). | `string` | n/a | yes |
+| users | People who may sign in, keyed by handle. Each handle is the Cognito username and the mailbox local part of its email address. | `map(object({}))` | n/a | yes |
+| apps | Tiles shown after sign-in, keyed by a stable name. | ```map(object({ name = string url = string }))``` | `{}` | no |
+| mta\_sts\_max\_age | Seconds a sender may cache the MTA-STS policy. | `number` | `86400` | no |
+| mta\_sts\_mode | MTA-STS policy mode: testing reports failures without blocking delivery, enforce makes senders refuse unencrypted delivery. | `string` | `"testing"` | no |
+
+## Outputs
+
+| Name | Description |
+| ---- | ----------- |
+| dns\_records | DNS records to publish at the domain's DNS host, as name, type and content with fully qualified names. |
+| user\_pool\_id | Cognito user pool ID, for listing and administering users with the AWS CLI. |
+<!-- END_TF_DOCS -->
