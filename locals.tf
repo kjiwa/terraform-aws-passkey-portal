@@ -29,19 +29,25 @@ locals {
   }
 
   icon_svg  = coalesce(var.icon_svg, file("${path.module}/web/brand/icon.svg"))
-  logo_svg  = coalesce(var.logo_svg, local.icon_svg)
   theme_css = coalesce(var.theme_css, file("${path.module}/web/brand/theme.css"))
 
   brand_files = {
     "icon.svg"  = { content = local.icon_svg, content_type = local.content_types.svg }
-    "logo.svg"  = { content = local.logo_svg, content_type = local.content_types.svg }
     "theme.css" = { content = local.theme_css, content_type = local.content_types.css }
   }
 
+  image_types = {
+    svg  = "image/svg+xml"
+    png  = "image/png"
+    webp = "image/webp"
+    jpeg = "image/jpeg"
+  }
+  logo = coalesce(var.logo, { content_base64 = base64encode(local.icon_svg), format = "svg" })
+
   # Managed login accepts a logo only together with explicit settings.
   login_assets = var.login_settings == null ? {} : {
-    FORM_LOGO   = local.logo_svg
-    FAVICON_SVG = local.icon_svg
+    FORM_LOGO   = { bytes = local.logo.content_base64, extension = upper(local.logo.format) }
+    FAVICON_SVG = { bytes = base64encode(local.icon_svg), extension = "SVG" }
   }
 
   csp = join("; ", [

@@ -56,9 +56,9 @@ Later applies need no staging.
 
 ## Branding
 
-`icon_svg`, `logo_svg` and `theme_css` replace the generic mark, the splash image and the design tokens, all served from the apex with `no-cache`. `theme_css` loads after `style.css`, so it overrides custom properties on `:root`, including `--font-display` and `--hero-aspect`. The browser's theme colour is read from the page background, so it follows the override.
+`icon_svg`, `logo` and `theme_css` replace the generic mark, the splash image and the design tokens, all served from the apex with `no-cache`. `theme_css` loads after `style.css`, so it overrides custom properties on `:root`, including `--font-display` and `--hero-aspect`. The browser's theme colour is read from the page background, so it follows the override.
 
-Managed login accepts a logo only with explicit settings, so it keeps Cognito's own style until `login_settings` is set. Start from `aws cognito-idp describe-managed-login-branding-by-client` and pass its settings document. The module then uploads the logo as the form logo and the icon as the SVG favicon.
+Managed login accepts a logo only with explicit settings, so it keeps Cognito's own style until `login_settings` is set. Start from `aws cognito-idp describe-managed-login-branding-by-client` and pass its settings document. The module then uploads the logo as the form logo and the icon as the SVG favicon. `logo` takes base64 bytes and a format (`svg`, `png`, `webp` or `jpeg`), so a raster image works, served at `/logo`.
 
 ## MTA-STS
 
@@ -99,6 +99,7 @@ node --test 'web/tests/*.test.js'
 | [aws_s3_bucket_server_side_encryption_configuration.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_server_side_encryption_configuration) | resource |
 | [aws_s3_object.brand](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_object) | resource |
 | [aws_s3_object.config](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_object) | resource |
+| [aws_s3_object.logo](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_object) | resource |
 | [aws_s3_object.mta_sts_policy](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_object) | resource |
 | [aws_s3_object.site](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_object) | resource |
 | [aws_cloudfront_cache_policy.optimized](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/cloudfront_cache_policy) | data source |
@@ -115,7 +116,7 @@ node --test 'web/tests/*.test.js'
 | apps | Tiles shown after sign-in, keyed by a stable name. | ```map(object({ name = string url = string }))``` | `{}` | no |
 | icon\_svg | SVG markup for the favicon, the page header mark and managed login's favicon; null serves a generic mark. | `string` | `null` | no |
 | login\_settings | Managed login style settings as a JSON document, as DescribeManagedLoginBrandingByClient returns them; null keeps Cognito's own style and ignores the icon and logo there. | `string` | `null` | no |
-| logo\_svg | SVG markup for the splash image on the sign-in page and managed login's form logo; null reuses the icon. | `string` | `null` | no |
+| logo | Splash image on the sign-in page and managed login's form logo, as base64 bytes in a format a browser and Cognito both accept; null reuses the icon. | ```object({ content_base64 = string format = string })``` | `null` | no |
 | mta\_sts\_max\_age | Seconds a sender may cache the MTA-STS policy. | `number` | `86400` | no |
 | mta\_sts\_mode | MTA-STS policy mode: testing reports failures without blocking delivery, enforce makes senders refuse unencrypted delivery. | `string` | `"testing"` | no |
 | theme\_css | CSS loaded after the portal's stylesheet, which overrides its design tokens (custom properties on :root); null leaves the defaults. | `string` | `null` | no |

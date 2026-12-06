@@ -2,6 +2,12 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.3.0] - 2026-12-06
+
+### Changed
+
+- Breaking: `logo_svg` becomes `logo`, an object of base64 bytes and a format (`svg`, `png`, `webp` or `jpeg`), so the splash image can be a raster picture. It is served at `/logo` and uploaded in the same format as managed login's form logo.
+
 ## [0.2.0] - 2026-12-06
 
 ### Added
