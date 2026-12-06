@@ -91,7 +91,20 @@ resource "aws_cognito_managed_login_branding" "this" {
   user_pool_id = aws_cognito_user_pool.this.id
   client_id    = aws_cognito_user_pool_client.this.id
 
-  use_cognito_provided_values = true
+  # The provider requires exactly one of the two.
+  use_cognito_provided_values = var.login_settings == null ? true : null
+  settings                    = var.login_settings
+
+  dynamic "asset" {
+    for_each = local.login_assets
+
+    content {
+      bytes      = base64encode(asset.value)
+      category   = asset.key
+      color_mode = "DYNAMIC"
+      extension  = "SVG"
+    }
+  }
 
   depends_on = [aws_cognito_user_pool_domain.this]
 }

@@ -86,6 +86,16 @@ resource "aws_s3_object" "site" {
   cache_control = "no-cache"
 }
 
+resource "aws_s3_object" "brand" {
+  for_each = local.brand_files
+
+  bucket        = aws_s3_bucket.this.id
+  key           = each.key
+  content       = each.value.content
+  content_type  = each.value.content_type
+  cache_control = "no-cache"
+}
+
 resource "aws_s3_object" "config" {
   bucket = aws_s3_bucket.this.id
   key    = "config.json"

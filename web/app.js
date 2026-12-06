@@ -1,3 +1,4 @@
+import "./theme-color.js";
 import { challengeFor, randomToken } from "./pkce.js";
 import { decodeClaims, isExpired } from "./token.js";
 import { authorizeUrl, logoutUrl, passkeyUrl } from "./urls.js";
@@ -124,6 +125,7 @@ function showError(error, retry) {
 }
 
 async function start() {
+  document.title = location.hostname;
   byId("host").textContent = location.hostname;
   show("loading");
   try {

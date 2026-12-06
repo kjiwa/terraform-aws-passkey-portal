@@ -125,13 +125,78 @@ run "serves_every_page_file_with_its_content_type" {
   }
 
   assert {
-    condition     = toset(keys(aws_s3_object.site)) == toset(["404.html", "app.js", "index.html", "pkce.js", "style.css", "token.js", "urls.js"])
+    condition     = toset(keys(aws_s3_object.site)) == toset(["404.html", "app.js", "index.html", "pkce.js", "style.css", "theme-color.js", "token.js", "urls.js"])
     error_message = "Every html, js and css file in web/ is uploaded, and nothing from web/tests."
   }
   assert {
     condition     = aws_s3_object.site["app.js"].content_type == "text/javascript; charset=utf-8" && aws_s3_object.site["style.css"].content_type == "text/css; charset=utf-8"
     error_message = "Scripts and styles carry the content types a browser requires for modules."
   }
+}
+
+run "brand_defaults_are_generic_and_cognito_keeps_its_own_style" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = toset(keys(aws_s3_object.brand)) == toset(["icon.svg", "logo.svg", "theme.css"])
+    error_message = "The icon, the logo and the theme are always served."
+  }
+  assert {
+    condition     = strcontains(aws_s3_object.brand["icon.svg"].content, "<svg") && aws_s3_object.brand["logo.svg"].content == aws_s3_object.brand["icon.svg"].content
+    error_message = "Without a logo the icon doubles as the logo."
+  }
+  assert {
+    condition     = aws_s3_object.brand["icon.svg"].content_type == "image/svg+xml" && aws_s3_object.brand["theme.css"].content_type == "text/css; charset=utf-8"
+    error_message = "Browsers refuse an icon or a stylesheet served with the wrong content type."
+  }
+  assert {
+    condition     = aws_cognito_managed_login_branding.this.use_cognito_provided_values == true && length(aws_cognito_managed_login_branding.this.asset) == 0
+    error_message = "Without login_settings, managed login keeps Cognito's own style and no assets."
+  }
+}
+
+run "brand_overrides_reach_the_bucket_and_managed_login" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    icon_svg       = "<svg id=\"icon\"/>"
+    logo_svg       = "<svg id=\"logo\"/>"
+    theme_css      = ":root { --accent: red; }"
+    login_settings = "{\"categories\":{}}"
+  }
+
+  assert {
+    condition     = aws_s3_object.brand["icon.svg"].content == "<svg id=\"icon\"/>" && aws_s3_object.brand["logo.svg"].content == "<svg id=\"logo\"/>" && aws_s3_object.brand["theme.css"].content == ":root { --accent: red; }"
+    error_message = "Each override is served as given."
+  }
+  assert {
+    condition     = aws_cognito_managed_login_branding.this.settings == "{\"categories\":{}}"
+    error_message = "The given settings, not Cognito's provided values, style managed login."
+  }
+  assert {
+    condition     = toset([for a in aws_cognito_managed_login_branding.this.asset : a.category]) == toset(["FORM_LOGO", "FAVICON_SVG"])
+    error_message = "Managed login gets the logo and the SVG favicon."
+  }
+}
+
+run "rejects_login_settings_that_are_not_json" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    login_settings = "not json"
+  }
+
+  expect_failures = [var.login_settings]
 }
 
 run "mta_sts_policy_lists_every_mx_host" {
