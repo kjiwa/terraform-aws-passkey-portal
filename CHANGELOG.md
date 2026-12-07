@@ -2,6 +2,12 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.5.2] - 2026-12-06
+
+### Fixed
+
+- `people.sh add` no longer says an invitation went out when it adopted an existing person; it says no new invitation was sent.
+
 ## [0.5.1] - 2026-12-06
 
 ### Added

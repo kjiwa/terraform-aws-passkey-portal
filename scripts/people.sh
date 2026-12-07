@@ -140,10 +140,15 @@ EOF
 # $1 is the response, $2 the payload that was sent.
 _print_added() {
   _pa_address=$(printf '%s\n' "$1" | jq -r '.address') || return 1
-  _pa_verb=$(printf '%s\n' "$1" | jq -r 'if .created then "created" else "updated" end') || return 1
-  printf '%s %s\n' "$_pa_verb" "$_pa_address"
+  _pa_created=$(printf '%s\n' "$1" | jq -r '.created') || return 1
   _pa_email=$(printf '%s\n' "$2" | jq -r '.args.recovery_email') || return 1
-  printf 'The invitation went to %s. The person chooses a portal password there.\n' "$_pa_email"
+  if [ "$_pa_created" = true ]; then
+    printf 'created %s\n' "$_pa_address"
+    printf 'The invitation went to %s. The person chooses a portal password there.\n' "$_pa_email"
+  else
+    printf 'updated %s\n' "$_pa_address"
+    printf 'No new invitation was sent; %s is the recovery address.\n' "$_pa_email"
+  fi
 }
 
 # Sets _parse_handle, _parse_email and _parse_admin from the arguments of add.

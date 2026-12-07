@@ -109,6 +109,8 @@ esac
 STUB_BODY='{"handle":"ada","address":"ada@example.org","created":false,"admin":false}' \
   run_people sh "$PEOPLE" add ada ada@example.net
 assert_eq "add updated" "updated ada@example.org" "$(sed -n 1p "$STDOUT")"
+assert_eq "add updated sends no invitation" \
+  "No new invitation was sent; ada@example.net is the recovery address." "$(sed -n 2p "$STDOUT")"
 
 # Failures.
 STUB_META='{"StatusCode":200,"FunctionError":"Unhandled"}' \
