@@ -2,6 +2,12 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.6.0] - 2026-12-06
+
+### Added
+
+- Input `alarm_topic_arn`. With `people`, it adds alarms on the function's `Errors` and `Throttles` and on the API's `5xx`, all to that topic. Null adds none.
+
 ## [0.5.2] - 2026-12-06
 
 ### Fixed

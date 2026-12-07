@@ -569,3 +569,66 @@ run "app_clients_do_not_read_the_recovery_email" {
     error_message = "An app client writes no attributes."
   }
 }
+
+run "no_alarms_without_a_topic" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    migadu_token = "token"
+    people       = { migadu_username = "admin@example.net" }
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.people_function) == 0 && length(aws_cloudwatch_metric_alarm.people_api) == 0
+    error_message = "Without alarm_topic_arn the module creates no alarms."
+  }
+}
+
+run "no_alarms_without_people" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    alarm_topic_arn = "arn:aws:sns:ca-central-1:123456789012:alarms"
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.people_function) == 0 && length(aws_cloudwatch_metric_alarm.people_api) == 0
+    error_message = "Without people there is no function or API to alarm."
+  }
+}
+
+run "alarms_notify_the_topic" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    migadu_token    = "token"
+    people          = { migadu_username = "admin@example.net" }
+    alarm_topic_arn = "arn:aws:sns:ca-central-1:123456789012:alarms"
+  }
+
+  assert {
+    condition     = toset(keys(aws_cloudwatch_metric_alarm.people_function)) == toset(["Errors", "Throttles"]) && aws_cloudwatch_metric_alarm.people_function["Errors"].namespace == "AWS/Lambda" && aws_cloudwatch_metric_alarm.people_function["Throttles"].metric_name == "Throttles"
+    error_message = "The function is alarmed on Errors and Throttles."
+  }
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.people_function["Errors"].dimensions["FunctionName"] == "people-example-com"
+    error_message = "The function alarms are scoped to the people function."
+  }
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.people_api[0].namespace == "AWS/ApiGateway" && aws_cloudwatch_metric_alarm.people_api[0].metric_name == "5xx" && aws_cloudwatch_metric_alarm.people_api[0].dimensions["Stage"] == "$default"
+    error_message = "The API is alarmed on 5xx for the default stage."
+  }
+  assert {
+    condition     = alltrue([for a in values(aws_cloudwatch_metric_alarm.people_function) : a.treat_missing_data == "notBreaching" && a.alarm_actions == toset(["arn:aws:sns:ca-central-1:123456789012:alarms"])]) && aws_cloudwatch_metric_alarm.people_api[0].treat_missing_data == "notBreaching"
+    error_message = "Quiet periods are not breaches, and every alarm notifies the topic."
+  }
+}

@@ -160,3 +160,9 @@ variable "migadu_token_version" {
   type        = number
   default     = 1
 }
+
+variable "alarm_topic_arn" {
+  description = "SNS topic, in this module's region, that receives the people function and API alarms; null or no people creates none."
+  type        = string
+  default     = null
+}

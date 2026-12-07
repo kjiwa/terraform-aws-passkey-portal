@@ -48,6 +48,8 @@ See [examples/minimal](examples/minimal).
 
 Set `people` to build a backend that creates and manages people without Terraform: an `admins` Cognito group, an HTTP API with a JWT authorizer for the portal's client, a Lambda function behind it at `/api/*` on the apex, and the Migadu API key in SSM at `/<domain>/migadu-token`. Each person is a Cognito user and a Migadu mailbox with the same handle. The Cognito email is a recovery address, not the mailbox address. App clients from `oidc_clients` cannot read it, so it never reaches an app's tokens.
 
+Set `alarm_topic_arn` to alarm the function's `Errors` and `Throttles` and the API's `5xx` to an SNS topic. Without it no alarms exist.
+
 Bootstrap: after the apply, create the first administrator.
 
 ```sh
@@ -117,6 +119,8 @@ sh scripts/tests/run.sh
 | [aws_cloudfront_origin_access_control.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudfront_origin_access_control) | resource |
 | [aws_cloudfront_response_headers_policy.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudfront_response_headers_policy) | resource |
 | [aws_cloudwatch_log_group.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_log_group) | resource |
+| [aws_cloudwatch_metric_alarm.people_api](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_metric_alarm) | resource |
+| [aws_cloudwatch_metric_alarm.people_function](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_metric_alarm) | resource |
 | [aws_cognito_managed_login_branding.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cognito_managed_login_branding) | resource |
 | [aws_cognito_user_group.admins](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cognito_user_group) | resource |
 | [aws_cognito_user_pool.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cognito_user_pool) | resource |
@@ -155,6 +159,7 @@ sh scripts/tests/run.sh
 | domain | Registered domain the portal serves at its apex, with auth. for Cognito managed login and mta-sts. for the mail policy. | `string` | n/a | yes |
 | mx\_hosts | Mail exchanger hostnames the MTA-STS policy lists, which must match the domain's MX records. | `list(string)` | n/a | yes |
 | tls\_rpt\_address | Address that receives SMTP TLS reports (RFC 8460). | `string` | n/a | yes |
+| alarm\_topic\_arn | SNS topic, in this module's region, that receives the people function and API alarms; null or no people creates none. | `string` | `null` | no |
 | apps | Tiles shown after sign-in, keyed by a stable name. | ```map(object({ name = string url = string }))``` | `{}` | no |
 | icon\_svg | SVG markup for the favicon, the page header mark and managed login's favicon; null serves a generic mark. | `string` | `null` | no |
 | login\_settings | Managed login style settings as a JSON document, as DescribeManagedLoginBrandingByClient returns them; null keeps Cognito's own style and ignores the icon and logo there. | `string` | `null` | no |
