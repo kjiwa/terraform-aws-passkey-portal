@@ -90,7 +90,7 @@ input:focus-visible {
   background: var(--bg);
 }
 
-.menu-item[aria-current="page"] {
+.menu-item[aria-current] {
   border-radius: 0;
   box-shadow: inset 3px 0 0 var(--accent);
   font-weight: 700;
@@ -183,7 +183,7 @@ input:focus-visible {
   white-space: nowrap;
 }
 
-.navlink[aria-current="page"] {
+.navlink[aria-current] {
   border-bottom-color: var(--accent);
   font-weight: 700;
 }

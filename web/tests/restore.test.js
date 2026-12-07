@@ -28,13 +28,14 @@ test("after a sign-in, a new tab asks Cognito without prompting", () => {
   assert.equal(openTab().shouldAttempt(), true);
 });
 
-test("login_required shows the card and clears the marker for every tab", () => {
+test("login_required stops further silent attempts without signing other tabs out", () => {
   const openTab = browser();
   openTab().signedIn();
   const tab = openTab();
   tab.attempt();
   assert.equal(tab.refused("login_required"), true);
   assert.equal(openTab().shouldAttempt(), false);
+  assert.equal(openTab().isSignedOut(), false);
 });
 
 test("any error answering a silent attempt shows the card and keeps the marker", () => {
@@ -92,4 +93,18 @@ test("only another tab removing the marker ends this tab's session", () => {
   assert.equal(tab.endedElsewhere({ key: "signed_in", newValue: null }), true);
   assert.equal(tab.endedElsewhere({ key: "signed_in", newValue: "yes" }), false);
   assert.equal(tab.endedElsewhere({ key: "other", newValue: null }), false);
+});
+
+test("an unsolicited login_required leaves the marker alone", () => {
+  const openTab = browser();
+  openTab().signedIn();
+  assert.equal(openTab().refused("login_required"), true);
+  assert.equal(openTab().shouldAttempt(), true);
+});
+
+test("a sign-out in any tab marks the whole browser signed out", () => {
+  const openTab = browser();
+  openTab().signedIn();
+  openTab().signedOut();
+  assert.equal(openTab().isSignedOut(), true);
 });

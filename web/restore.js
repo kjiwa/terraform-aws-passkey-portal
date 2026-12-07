@@ -16,24 +16,26 @@ export function createRestore({ local, tab }) {
 
   return {
     // Once per tab, so a redirect that keeps failing cannot loop.
-    shouldAttempt: () => local.getItem(MARKER) !== null && tab.getItem(ATTEMPT) === null,
+    shouldAttempt: () => local.getItem(MARKER) === "yes" && tab.getItem(ATTEMPT) === null,
     attempt: () => tab.setItem(ATTEMPT, "pending"),
     // A sign-in the person started supersedes an unanswered silent one.
     prompted: () => tab.setItem(ATTEMPT, "answered"),
     // True when the error means "show the card" rather than "report it".
     refused(error) {
       const silent = answerAttempt();
-      if (error === "login_required") {
-        local.removeItem(MARKER);
-        return true;
+      // Not a removal: other tabs hold tokens that may still be valid.
+      if (silent && error === "login_required") {
+        local.setItem(MARKER, "expired");
       }
-      return silent;
+      return silent || error === "login_required";
     },
     signedIn() {
       local.setItem(MARKER, "yes");
       tab.removeItem(ATTEMPT);
     },
     signedOut: () => local.removeItem(MARKER),
+    // Only a sign-out removes the marker.
+    isSignedOut: () => local.getItem(MARKER) === null,
     // A storage event from another tab of this browser.
     endedElsewhere: (event) => event.key === MARKER && event.newValue === null,
   };

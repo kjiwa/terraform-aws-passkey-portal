@@ -26,7 +26,7 @@ function step(list, from, direction) {
 
 function menuItem(item, trigger, onSelect) {
   const node = item.href
-    ? el("a", { class: "menu-item", href: item.href, rel: item.rel, "aria-current": item.current ? "page" : null }, item.label)
+    ? el("a", { class: "menu-item", href: item.href, rel: item.rel, "aria-current": item.current === true ? "page" : item.current || null }, item.label)
     : el("button", { type: "button", class: "menu-item", "data-key": item.key }, item.label);
   node.addEventListener("click", () => {
     close(trigger);
@@ -50,6 +50,8 @@ export function createMenu({ id, label, text = "Actions", items, onSelect }) {
   }, el("span", { class: "menu-text" }, text));
   const list = el("ul", { class: "menu-list", id, hidden: true }, ...items.map((item) => menuItem(item, trigger, onSelect)));
   const menu = el("div", { class: "menu" }, trigger, list);
+  // Safari does not focus a clicked item, so focusout would hide it first.
+  list.addEventListener("mousedown", (event) => event.preventDefault());
 
   trigger.addEventListener("click", () => {
     const opening = trigger.getAttribute("aria-expanded") !== "true";

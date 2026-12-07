@@ -179,6 +179,7 @@ function renderTiles(apps) {
 function renderSuiteBar(route) {
   showSuiteBar({
     apps: config.apps,
+    atHome: route.view === "home",
     handle: profile.handle,
     links: navLinks(session).map((link) => ({ ...link, current: resolveRoute(link.href, session).view === route.view })),
     onSignOut: signOut,
@@ -212,6 +213,11 @@ function renderRoute() {
 async function enterSignedIn(claims) {
   const client = createApi({ getToken: () => sessionStorage.getItem(STORAGE.access), onExpired: expire });
   const me = await client.me();
+  // Another tab may have signed out while this one waited.
+  if (restore.isSignedOut()) {
+    endSession();
+    return;
+  }
   profile = profileOf(claims);
   session = { api: me !== null, admin: me?.admin === true, address: me?.address ?? "", client };
   byId("greeting").textContent = `Welcome, ${profile.handle || "there"}`;
@@ -225,6 +231,15 @@ async function enterSignedIn(claims) {
   }
   signedIn = true;
   renderRoute();
+}
+
+function endSession() {
+  clearTokens();
+  for (const dialog of document.querySelectorAll("dialog[open]")) {
+    dialog.close();
+  }
+  clearNotices();
+  showSignedOut();
 }
 
 function showError(error, retry) {
@@ -256,6 +271,9 @@ async function start() {
     if (params.has("code")) {
       await completeSignIn(params);
     }
+    if (restore.isSignedOut()) {
+      clearTokens();
+    }
     const claims = storedClaims();
     if (claims) {
       await enterSignedIn(claims);
@@ -265,7 +283,10 @@ async function start() {
       showSignedOut();
     }
   } catch (error) {
-    showError(error, start);
+    // The API client has already shown the sign-in card.
+    if (error.code !== "session_expired") {
+      showError(error, start);
+    }
   }
 }
 
@@ -279,8 +300,7 @@ window.addEventListener("hashchange", () => {
 
 window.addEventListener("storage", (event) => {
   if (signedIn && restore.endedElsewhere(event)) {
-    clearTokens();
-    showSignedOut();
+    endSession();
   }
 });
 
