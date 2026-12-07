@@ -20,6 +20,11 @@ test("authorizeUrl carries the PKCE challenge and state", () => {
   });
 });
 
+test("authorizeUrl asks Cognito not to prompt when told", () => {
+  const url = new URL(authorizeUrl(config, redirect, "s1", "c1", "none"));
+  assert.equal(url.searchParams.get("prompt"), "none");
+});
+
 test("logoutUrl returns to the portal", () => {
   const url = new URL(logoutUrl(config, redirect));
   assert.equal(url.pathname, "/logout");

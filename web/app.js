@@ -7,7 +7,9 @@ import { clearNotices, showProblem } from "./notices.js";
 import { challengeFor, randomToken } from "./pkce.js";
 import { createPeopleView } from "./people-view.js";
 import { profileOf } from "./profile.js";
-import { navLinks, resolveRoute } from "./router.js";
+import { createRestore } from "./restore.js";
+import { isSignOut, navLinks, resolveRoute } from "./router.js";
+import { hideSuiteBar, showSuiteBar } from "./suite-bar.js";
 import { decodeClaims, isExpired } from "./token.js";
 import { authorizeUrl, logoutUrl, passkeyUrl } from "./urls.js";
 
@@ -16,9 +18,14 @@ const STORAGE = {
   state: "oauth_state",
   token: "id_token",
   access: "access_token",
+  route: "return_route",
 };
 
+const suiteName = document.querySelector(".suite-name").textContent;
+const restore = createRestore({ local: localStorage, tab: sessionStorage });
+
 let config;
+let signedIn = false;
 let profile;
 let session = { api: false, admin: false, address: "" };
 let peopleView;
@@ -28,6 +35,10 @@ function show(viewId) {
     view.hidden = view.id !== viewId;
   }
   byId(viewId).querySelector("h1").focus();
+}
+
+function setTitle(page) {
+  document.title = `${page} - ${suiteName}`;
 }
 
 async function loadConfig() {
@@ -60,23 +71,47 @@ function storedClaims() {
   }
 }
 
-async function signIn() {
+async function authorize(prompt) {
   const verifier = randomToken();
   const state = randomToken();
   sessionStorage.setItem(STORAGE.verifier, verifier);
   sessionStorage.setItem(STORAGE.state, state);
-  location.assign(authorizeUrl(config, redirectUri(), state, await challengeFor(verifier)));
+  sessionStorage.setItem(STORAGE.route, location.hash);
+  return authorizeUrl(config, redirectUri(), state, await challengeFor(verifier), prompt);
+}
+
+async function signIn() {
+  restore.prompted();
+  location.assign(await authorize());
+}
+
+// replace, so Back does not return to a page that only redirects.
+async function restoreSession() {
+  restore.attempt();
+  location.replace(await authorize("none"));
 }
 
 function signOut() {
   clearTokens();
-  location.assign(logoutUrl(config, redirectUri()));
+  restore.signedOut();
+  location.replace(logoutUrl(config, redirectUri()));
+}
+
+function leaveSignedIn() {
+  signedIn = false;
+  hideSuiteBar();
+}
+
+function showSignedOut(action = "Sign in") {
+  leaveSignedIn();
+  setTitle("Sign in");
+  byId("sign-in").textContent = action;
+  show("signed-out");
 }
 
 function expire(banner) {
   clearTokens();
-  byId("nav").hidden = true;
-  show("signed-out");
+  showSignedOut("Sign in again");
   showProblem(banner);
 }
 
@@ -85,9 +120,12 @@ function takePendingSignIn() {
     state: sessionStorage.getItem(STORAGE.state),
     verifier: sessionStorage.getItem(STORAGE.verifier),
   };
+  // The redirect URI carries no fragment, so the route travels in the tab.
+  const route = sessionStorage.getItem(STORAGE.route) ?? "";
   sessionStorage.removeItem(STORAGE.state);
   sessionStorage.removeItem(STORAGE.verifier);
-  history.replaceState(null, "", location.pathname);
+  sessionStorage.removeItem(STORAGE.route);
+  history.replaceState(null, "", `${location.pathname}${route}`);
   return pending;
 }
 
@@ -117,37 +155,35 @@ async function completeSignIn(params) {
   }
   sessionStorage.setItem(STORAGE.token, tokens.id_token);
   sessionStorage.setItem(STORAGE.access, tokens.access_token);
+  restore.signedIn();
+}
+
+function tile(app) {
+  return el(
+    "li",
+    {},
+    el(
+      "a",
+      { class: "tile", href: app.url, rel: "noopener" },
+      el("span", { class: "tile-name" }, app.name),
+      app.description && el("span", { class: "tile-description" }, app.description),
+    ),
+  );
 }
 
 function renderTiles(apps) {
-  const tiles = byId("tiles");
-  tiles.replaceChildren();
-  for (const app of apps) {
-    if (!app.url.startsWith("https://")) {
-      continue;
-    }
-    const link = document.createElement("a");
-    link.className = "tile";
-    link.href = app.url;
-    link.rel = "noopener";
-    link.textContent = app.name;
-    const item = document.createElement("li");
-    item.append(link);
-    tiles.append(item);
-  }
-  byId("no-apps").hidden = tiles.childElementCount > 0;
+  byId("tiles").replaceChildren(...apps.map(tile));
+  byId("no-apps").hidden = apps.length > 0;
 }
 
-function renderNav(route) {
-  const links = navLinks(session).map(({ href, label }) => {
-    const link = el("a", { class: "navlink", href }, label);
-    if (resolveRoute(href, session).view === route.view) {
-      link.setAttribute("aria-current", "page");
-    }
-    return el("li", {}, link);
+function renderSuiteBar(route) {
+  showSuiteBar({
+    apps: config.apps,
+    atHome: route.view === "home",
+    handle: profile.handle,
+    links: navLinks(session).map((link) => ({ ...link, current: resolveRoute(link.href, session).view === route.view })),
+    onSignOut: signOut,
   });
-  byId("nav-links").replaceChildren(...links);
-  byId("nav").hidden = false;
 }
 
 const VIEWS = {
@@ -168,15 +204,20 @@ const VIEWS = {
 
 function renderRoute() {
   const route = resolveRoute(location.hash, session);
-  document.title = `${route.title} - ${location.hostname}`;
+  setTitle(route.title);
   clearNotices();
-  renderNav(route);
+  renderSuiteBar(route);
   VIEWS[route.view]();
 }
 
 async function enterSignedIn(claims) {
   const client = createApi({ getToken: () => sessionStorage.getItem(STORAGE.access), onExpired: expire });
   const me = await client.me();
+  // Another tab may have signed out while this one waited.
+  if (restore.isSignedOut()) {
+    endSession();
+    return;
+  }
   profile = profileOf(claims);
   session = { api: me !== null, admin: me?.admin === true, address: me?.address ?? "", client };
   byId("greeting").textContent = `Welcome, ${profile.handle || "there"}`;
@@ -188,47 +229,78 @@ async function enterSignedIn(claims) {
     peopleView = createPeopleView({ api: client });
     bindAddPerson({ api: client, onAdded: () => peopleView.load() });
   }
+  signedIn = true;
   renderRoute();
+}
+
+function endSession() {
+  clearTokens();
+  for (const dialog of document.querySelectorAll("dialog[open]")) {
+    dialog.close();
+  }
+  clearNotices();
+  showSignedOut();
 }
 
 function showError(error, retry) {
   byId("error-text").textContent = error.message;
   byId("retry").onclick = retry;
-  byId("nav").hidden = true;
+  leaveSignedIn();
+  setTitle("Something went wrong");
   show("error");
 }
 
 async function start() {
-  document.title = location.hostname;
-  byId("host").textContent = location.hostname;
   show("loading");
   try {
     config = await loadConfig();
+    config.apps = config.apps.filter((app) => app.url.startsWith("https://"));
     byId("sign-in").onclick = () => signIn().catch((error) => showError(error, start));
-    byId("sign-out").onclick = signOut;
+    if (isSignOut(location.hash)) {
+      signOut();
+      return;
+    }
 
     const params = new URLSearchParams(location.search);
     if (params.has("error")) {
       takePendingSignIn();
-      throw new Error("Sign-in did not complete. Try again.");
+      if (!restore.refused(params.get("error"))) {
+        throw new Error("Sign-in did not complete. Try again.");
+      }
     }
     if (params.has("code")) {
       await completeSignIn(params);
     }
+    if (restore.isSignedOut()) {
+      clearTokens();
+    }
     const claims = storedClaims();
     if (claims) {
       await enterSignedIn(claims);
+    } else if (restore.shouldAttempt()) {
+      await restoreSession();
     } else {
-      show("signed-out");
+      showSignedOut();
     }
   } catch (error) {
-    showError(error, start);
+    // The API client has already shown the sign-in card.
+    if (error.code !== "session_expired") {
+      showError(error, start);
+    }
   }
 }
 
 window.addEventListener("hashchange", () => {
-  if (session.client && !byId("nav").hidden) {
+  if (config && isSignOut(location.hash)) {
+    signOut();
+  } else if (signedIn) {
     renderRoute();
+  }
+});
+
+window.addEventListener("storage", (event) => {
+  if (signedIn && restore.endedElsewhere(event)) {
+    endSession();
   }
 });
 

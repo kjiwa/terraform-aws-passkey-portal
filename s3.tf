@@ -80,8 +80,9 @@ resource "aws_s3_object" "site" {
 
   bucket        = aws_s3_bucket.this.id
   key           = each.key
-  source        = "${path.module}/web/${each.key}"
-  etag          = filemd5("${path.module}/web/${each.key}")
+  content       = lookup(local.pages, each.key, null)
+  source        = contains(keys(local.pages), each.key) ? null : "${path.module}/web/${each.key}"
+  etag          = contains(keys(local.pages), each.key) ? md5(local.pages[each.key]) : filemd5("${path.module}/web/${each.key}")
   content_type  = each.value
   cache_control = "no-cache"
 }
@@ -94,6 +95,16 @@ resource "aws_s3_object" "brand" {
   content       = each.value.content
   content_type  = each.value.content_type
   cache_control = "no-cache"
+}
+
+resource "aws_s3_object" "font" {
+  for_each = local.font_files
+
+  bucket         = aws_s3_bucket.this.id
+  key            = each.key
+  content_base64 = each.value.woff2_base64
+  content_type   = "font/woff2"
+  cache_control  = "no-cache"
 }
 
 # Served at /logo whatever its format; the content type tells the browser.
@@ -111,7 +122,7 @@ resource "aws_s3_object" "config" {
   content = jsonencode({
     authHost = local.auth_host
     clientId = aws_cognito_user_pool_client.this.id
-    apps     = [for app in values(var.apps) : { name = app.name, url = app.url }]
+    apps     = [for app in values(var.apps) : { name = app.name, url = app.url, description = app.description }]
   })
   content_type  = "application/json"
   cache_control = "no-cache"

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { navLinks, resolveRoute } from "../router.js";
+import { isSignOut, navLinks, resolveRoute } from "../router.js";
 
 const admin = { api: true, admin: true };
 const member = { api: true, admin: false };
@@ -34,9 +34,16 @@ test("an unknown hash is the not-found state", () => {
   assert.equal(resolveRoute("#people", admin).view, "not-found");
 });
 
-test("the navigation lists only what the session can open", () => {
-  assert.deepEqual(navLinks(admin).map((link) => link.label), ["Home", "Account", "People"]);
-  assert.deepEqual(navLinks(member).map((link) => link.label), ["Home", "Account"]);
+test("the account menu lists only what the session can open, without Home", () => {
+  assert.deepEqual(navLinks(admin).map((link) => link.label), ["Account", "People"]);
+  assert.deepEqual(navLinks(member).map((link) => link.label), ["Account"]);
   assert.deepEqual(navLinks(standalone), []);
-  assert.deepEqual(navLinks(admin).map((link) => link.href), ["#/", "#/account", "#/people"]);
+  assert.deepEqual(navLinks(admin).map((link) => link.href), ["#/account", "#/people"]);
+});
+
+test("#/sign-out is the sign-out request, whoever asks", () => {
+  assert.equal(isSignOut("#/sign-out"), true);
+  for (const hash of ["", "#/", "#/account", "#/sign-out/extra", "#sign-out"]) {
+    assert.equal(isSignOut(hash), false);
+  }
 });

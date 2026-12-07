@@ -3,24 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Page not found</title>
+  <title>Page not found - ${suite_name}</title>
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1e2127" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/suite.css">
+  <link rel="stylesheet" href="/fonts.css">
   <link rel="stylesheet" href="/theme.css">
   <script type="module" src="/theme-color.js"></script>
 </head>
 <body>
-  <header class="bar">
-    <p class="host"><img class="mark" src="/icon.svg" alt="" width="28" height="28"><span>Portal</span></p>
+  <header class="suite-bar">
+    <a class="suite-home" href="/"><img class="suite-mark" src="/icon.svg" alt="" width="28" height="28"><span class="suite-name">${suite_name}</span></a>
   </header>
   <main>
-    <section>
-      <h1>Page not found</h1>
-      <p class="lede">Nothing lives at this address.</p>
-      <a class="button primary" href="/">Go to sign in</a>
+    <section class="gate">
+      <div class="gate-body">
+        <h1>Page not found</h1>
+        <p class="lede">Nothing lives at this address.</p>
+        <a class="button primary" href="/">Go to sign in</a>
+      </div>
     </section>
   </main>
 </body>

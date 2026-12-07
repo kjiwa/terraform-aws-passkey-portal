@@ -20,31 +20,38 @@ document.addEventListener("pointerdown", (event) => {
 });
 
 function step(list, from, direction) {
-  const items = [...list.querySelectorAll("button")];
+  const items = [...list.querySelectorAll(".menu-item")];
   items[(items.indexOf(from) + direction + items.length) % items.length].focus();
 }
 
-// A disclosure: the trigger reveals a list of buttons, Escape closes it and
-// returns focus to the trigger.
-export function createMenu({ id, label, items, onSelect }) {
+function menuItem(item, trigger, onSelect) {
+  const node = item.href
+    ? el("a", { class: "menu-item", href: item.href, rel: item.rel, "aria-current": item.current === true ? "page" : item.current || null }, item.label)
+    : el("button", { type: "button", class: "menu-item", "data-key": item.key }, item.label);
+  node.addEventListener("click", () => {
+    close(trigger);
+    trigger.focus();
+    if (!item.href) {
+      onSelect(item.key);
+    }
+  });
+  return el("li", {}, node);
+}
+
+// A disclosure: the trigger reveals a list of links and buttons, Escape closes
+// it and returns focus to the trigger.
+export function createMenu({ id, label, text = "Actions", items, onSelect }) {
   const trigger = el("button", {
     type: "button",
     class: "button menu-trigger",
     "aria-expanded": "false",
     "aria-controls": id,
     "aria-label": label,
-  }, "Actions");
-  const list = el("ul", { class: "menu-list", id, hidden: true });
-  for (const item of items) {
-    const button = el("button", { type: "button", class: "menu-item", "data-key": item.key }, item.label);
-    button.addEventListener("click", () => {
-      close(trigger);
-      trigger.focus();
-      onSelect(item.key);
-    });
-    list.append(el("li", {}, button));
-  }
+  }, el("span", { class: "menu-text" }, text));
+  const list = el("ul", { class: "menu-list", id, hidden: true }, ...items.map((item) => menuItem(item, trigger, onSelect)));
   const menu = el("div", { class: "menu" }, trigger, list);
+  // Safari does not focus a clicked item, so focusout would hide it first.
+  list.addEventListener("mousedown", (event) => event.preventDefault());
 
   trigger.addEventListener("click", () => {
     const opening = trigger.getAttribute("aria-expanded") !== "true";
@@ -52,7 +59,7 @@ export function createMenu({ id, label, items, onSelect }) {
     if (opening) {
       trigger.setAttribute("aria-expanded", "true");
       list.hidden = false;
-      list.querySelector("button").focus();
+      list.querySelector(".menu-item").focus();
     } else {
       close(trigger);
     }

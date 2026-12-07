@@ -7,7 +7,7 @@ Accounts are created through the people backend (`people`) or the AWS CLI. A per
 ## What it builds
 
 - A Cognito user pool on the Essentials tier. Only administrators create accounts, passkeys require user verification, and the invitation goes to the person's recovery address.
-- A public app client using the authorization code flow with PKCE. Managed login prompts for a passkey only at sign-up, so the signed-in page links to its passkey page for accounts an administrator created. The page keeps its ID token in `sessionStorage` and exchanges the code directly, so there is no backend. The page links to apps and gates nothing secret.
+- A public app client using the authorization code flow with PKCE. Managed login prompts for a passkey only at sign-up, so the signed-in page links to its passkey page for accounts an administrator created. The page keeps its tokens in `sessionStorage` and exchanges the code directly, so there is no backend. The page links to apps and gates nothing secret.
 - Optional confidential app clients, one per `oidc_clients` key, for apps that sign people in themselves over OIDC. They share the portal's managed login style. The `issuer` and `oidc_client_ids` outputs give an app its discovery URL and client ID, and it reads the client secret from Cognito with `DescribeUserPoolClient`, so no secret passes through a repository. The secret does sit in Terraform state, so the state backend needs matching access controls.
 - A private S3 bucket behind CloudFront with origin access control, HSTS, a strict CSP and TLS 1.2 or later.
 - One ACM certificate in us-east-1 for the apex, `auth.` and `mta-sts.`.
@@ -44,6 +44,12 @@ module "portal" {
 
 See [examples/minimal](examples/minimal).
 
+## Sessions
+
+Tokens last in one tab, while Cognito's session cookie serves the whole browser. After a sign-in the page sets a `localStorage` marker, and a later tab without a token asks Cognito with `prompt=none` before it shows the sign-in card. A first visit never redirects.
+
+`https://<domain>/#/sign-out` signs out: it clears the tab's tokens and the marker, then ends the Cognito session at `/logout`. An app that shares the pool links its Sign out there.
+
 ## People
 
 Set `people` to build a backend that creates and manages people without Terraform: an `admins` Cognito group, an HTTP API with a JWT authorizer for the portal's client, a Lambda function behind it at `/api/*` on the apex, and the Migadu API key in SSM at `/<domain>/migadu-token`. Each person is a Cognito user and a Migadu mailbox with the same handle. The Cognito email is a recovery address, not the mailbox address. App clients from `oidc_clients` cannot read it, so it never reaches an app's tokens.
@@ -78,7 +84,11 @@ Later applies need no staging.
 
 ## Branding
 
-`icon_svg`, `logo` and `theme_css` replace the generic mark, the splash image and the design tokens, all served from the apex with `no-cache`. `theme_css` loads after `style.css`, so it overrides custom properties on `:root`, including `--font-display` and `--hero-aspect`. The browser's theme colour is read from the page background, so it follows the override.
+`suite_name` is the wordmark in the page header, the sign-in heading and the end of every page title. Signed in, the header switches between Home and each of `apps`, in key order, and the tiles show each app's `description`.
+
+`fonts` takes a `family`, a `weight` and `woff2_base64` per file. The page serves them from `/fonts/` and declares them before `theme_css`, which puts a family to use through `--font-body` and `--font-display`.
+
+`icon_svg`, `logo` and `theme_css` replace the generic mark, the splash image and the design tokens, all served from the apex with `no-cache`. `theme_css` loads after `style.css`, so it overrides custom properties on `:root`, including `--font-display` and `--hero-aspect`. The browser's theme colour is read from the header background, so it follows the override.
 
 Managed login accepts a logo only with explicit settings, so it keeps Cognito's own style until `login_settings` is set. Start from `aws cognito-idp describe-managed-login-branding-by-client` and pass its settings document. The module then uploads the logo as the form logo and the icon as the SVG favicon. Managed login draws the form logo small, so `login_logo_is_icon` uses the icon there instead. `logo` takes base64 bytes and a format (`svg`, `png`, `webp` or `jpeg`), so a raster image works, served at `/logo`.
 
@@ -137,6 +147,7 @@ sh scripts/tests/run.sh
 | [aws_s3_bucket_server_side_encryption_configuration.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_server_side_encryption_configuration) | resource |
 | [aws_s3_object.brand](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_object) | resource |
 | [aws_s3_object.config](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_object) | resource |
+| [aws_s3_object.font](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_object) | resource |
 | [aws_s3_object.logo](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_object) | resource |
 | [aws_s3_object.mta_sts_policy](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_object) | resource |
 | [aws_s3_object.site](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_object) | resource |
@@ -160,7 +171,8 @@ sh scripts/tests/run.sh
 | mx\_hosts | Mail exchanger hostnames the MTA-STS policy lists, which must match the domain's MX records. | `list(string)` | n/a | yes |
 | tls\_rpt\_address | Address that receives SMTP TLS reports (RFC 8460). | `string` | n/a | yes |
 | alarm\_topic\_arn | SNS topic, in this module's region, that receives the people function and API alarms; null or no people creates none. | `string` | `null` | no |
-| apps | Tiles shown after sign-in, keyed by a stable name. | ```map(object({ name = string url = string }))``` | `{}` | no |
+| apps | Apps the page header and the signed-in tiles link to, keyed by a stable name and listed in key order. | ```map(object({ name = string url = string description = optional(string) }))``` | `{}` | no |
+| fonts | Web fonts the page serves from /fonts/ and declares before theme\_css, which names the families it uses. | ```list(object({ family = string weight = number woff2_base64 = string }))``` | `[]` | no |
 | icon\_svg | SVG markup for the favicon, the page header mark and managed login's favicon; null serves a generic mark. | `string` | `null` | no |
 | login\_logo\_is\_icon | Show the icon, not the splash logo, as managed login's form logo, which is drawn too small for a wide image. | `bool` | `false` | no |
 | login\_settings | Managed login style settings as a JSON document, as DescribeManagedLoginBrandingByClient returns them; null keeps Cognito's own style and ignores the icon and logo there. | `string` | `null` | no |
@@ -171,6 +183,7 @@ sh scripts/tests/run.sh
 | mta\_sts\_mode | MTA-STS policy mode: testing reports failures without blocking delivery, enforce makes senders refuse unencrypted delivery. | `string` | `"testing"` | no |
 | oidc\_clients | Confidential OIDC clients for apps that sign people in with this pool, keyed by client name. Each app reads its secret from Cognito, so none appears here. | ```map(object({ callback_urls = list(string) logout_urls = optional(list(string), []) }))``` | `{}` | no |
 | people | Backend that creates and manages people from the portal or the AWS CLI; null builds none of it. | ```object({ migadu_username = string reserved_handles = optional(list(string), []) })``` | `null` | no |
+| suite\_name | Name of the suite, shown as the page header's wordmark, in the sign-in heading and at the end of every page title. | `string` | `"Portal"` | no |
 | theme\_css | CSS loaded after the portal's stylesheet, which overrides its design tokens (custom properties on :root); null leaves the defaults. | `string` | `null` | no |
 
 ## Outputs

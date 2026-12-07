@@ -30,7 +30,7 @@ locals {
   mta_sts_id = substr(sha256(local.mta_sts_policy), 0, 16)
 
   # S3 does not guess content types. Every html, js and css file at the top of
-  # web/ is served as written; tests/ and package.json are not.
+  # web/ is served, the HTML as a template; tests/ and package.json are not.
   content_types = {
     html = "text/html; charset=utf-8"
     css  = "text/css; charset=utf-8"
@@ -42,10 +42,32 @@ locals {
     file => local.content_types[reverse(split(".", file))[0]]
   }
 
+  # Rendered here, not by script, so the suite name never flashes in.
+  pages = {
+    for file in keys(local.site_files) :
+    file => templatefile("${path.module}/web/${file}", { suite_name = var.suite_name })
+    if endswith(file, ".html")
+  }
+
+  font_files = {
+    for font in var.fonts :
+    "fonts/${replace(lower(font.family), "/[^a-z0-9]+/", "-")}-${font.weight}.woff2" => font
+  }
+  # The comment keeps the object non-empty without fonts.
+  fonts_css = join("\n", concat(
+    ["/* One face per entry of the fonts input. */"],
+    [
+      for file, font in local.font_files :
+      "@font-face { font-family: \"${font.family}\"; font-weight: ${font.weight}; font-display: swap; src: url(\"/${file}\") format(\"woff2\"); }"
+    ],
+    [""],
+  ))
+
   icon_svg  = coalesce(var.icon_svg, file("${path.module}/web/brand/icon.svg"))
   theme_css = coalesce(var.theme_css, file("${path.module}/web/brand/theme.css"))
 
   brand_files = {
+    "fonts.css" = { content = local.fonts_css, content_type = local.content_types.css }
     "icon.svg"  = { content = local.icon_svg, content_type = local.content_types.svg }
     "theme.css" = { content = local.theme_css, content_type = local.content_types.css }
   }
@@ -78,6 +100,7 @@ locals {
     "script-src 'self'",
     "style-src 'self'",
     "img-src 'self'",
+    "font-src 'self'",
     "connect-src 'self' https://${local.auth_host}",
     "base-uri 'none'",
     "form-action 'none'",
