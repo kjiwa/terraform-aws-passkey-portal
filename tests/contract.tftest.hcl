@@ -183,6 +183,29 @@ run "brand_overrides_reach_the_bucket_and_managed_login" {
   }
 }
 
+run "login_form_logo_can_be_the_icon" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    icon_svg           = "<svg id=\"icon\"/>"
+    logo               = { content_base64 = "aGk=", format = "webp" }
+    login_settings     = "{\"categories\":{}}"
+    login_logo_is_icon = true
+  }
+
+  assert {
+    condition     = one([for a in aws_cognito_managed_login_branding.this["portal"].asset : a.bytes if a.category == "FORM_LOGO"]) == base64encode("<svg id=\"icon\"/>") && one([for a in aws_cognito_managed_login_branding.this["portal"].asset : a.extension if a.category == "FORM_LOGO"]) == "SVG"
+    error_message = "With login_logo_is_icon, the sign-in card shows the icon."
+  }
+  assert {
+    condition     = aws_s3_object.logo.content_base64 == "aGk="
+    error_message = "The portal's own splash stays the logo."
+  }
+}
+
 run "rejects_a_logo_format_the_page_cannot_serve" {
   command = plan
   providers = {

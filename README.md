@@ -80,7 +80,7 @@ Later applies need no staging.
 
 `icon_svg`, `logo` and `theme_css` replace the generic mark, the splash image and the design tokens, all served from the apex with `no-cache`. `theme_css` loads after `style.css`, so it overrides custom properties on `:root`, including `--font-display` and `--hero-aspect`. The browser's theme colour is read from the page background, so it follows the override.
 
-Managed login accepts a logo only with explicit settings, so it keeps Cognito's own style until `login_settings` is set. Start from `aws cognito-idp describe-managed-login-branding-by-client` and pass its settings document. The module then uploads the logo as the form logo and the icon as the SVG favicon. `logo` takes base64 bytes and a format (`svg`, `png`, `webp` or `jpeg`), so a raster image works, served at `/logo`.
+Managed login accepts a logo only with explicit settings, so it keeps Cognito's own style until `login_settings` is set. Start from `aws cognito-idp describe-managed-login-branding-by-client` and pass its settings document. The module then uploads the logo as the form logo and the icon as the SVG favicon. Managed login draws the form logo small, so `login_logo_is_icon` uses the icon there instead. `logo` takes base64 bytes and a format (`svg`, `png`, `webp` or `jpeg`), so a raster image works, served at `/logo`.
 
 ## MTA-STS
 
@@ -162,6 +162,7 @@ sh scripts/tests/run.sh
 | alarm\_topic\_arn | SNS topic, in this module's region, that receives the people function and API alarms; null or no people creates none. | `string` | `null` | no |
 | apps | Tiles shown after sign-in, keyed by a stable name. | ```map(object({ name = string url = string }))``` | `{}` | no |
 | icon\_svg | SVG markup for the favicon, the page header mark and managed login's favicon; null serves a generic mark. | `string` | `null` | no |
+| login\_logo\_is\_icon | Show the icon, not the splash logo, as managed login's form logo, which is drawn too small for a wide image. | `bool` | `false` | no |
 | login\_settings | Managed login style settings as a JSON document, as DescribeManagedLoginBrandingByClient returns them; null keeps Cognito's own style and ignores the icon and logo there. | `string` | `null` | no |
 | logo | Splash image on the sign-in page and managed login's form logo, as base64 bytes in a format a browser and Cognito both accept; null reuses the icon. | ```object({ content_base64 = string format = string })``` | `null` | no |
 | migadu\_token | Migadu API key the people backend uses, written to SSM without entering state; required when people is set. | `string` | `null` | no |
