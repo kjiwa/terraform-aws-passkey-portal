@@ -2,6 +2,12 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.7.0] - 2026-12-07
+
+### Added
+
+- `login_logo_is_icon`: managed login's form logo is the icon rather than the splash logo. Changing it replaces the managed login branding.
+
 ## [0.6.1] - 2026-12-06
 
 ### Fixed

@@ -116,6 +116,12 @@ variable "logo" {
   }
 }
 
+variable "login_logo_is_icon" {
+  description = "Show the icon, not the splash logo, as managed login's form logo, which is drawn too small for a wide image."
+  type        = bool
+  default     = false
+}
+
 variable "theme_css" {
   description = "CSS loaded after the portal's stylesheet, which overrides its design tokens (custom properties on :root); null leaves the defaults."
   type        = string

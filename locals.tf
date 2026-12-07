@@ -58,9 +58,11 @@ locals {
   }
   logo = coalesce(var.logo, { content_base64 = base64encode(local.icon_svg), format = "svg" })
 
+  form_logo = var.login_logo_is_icon ? { content_base64 = base64encode(local.icon_svg), format = "svg" } : local.logo
+
   # Managed login accepts a logo only together with explicit settings.
   login_assets = var.login_settings == null ? {} : {
-    FORM_LOGO   = { bytes = local.logo.content_base64, extension = upper(local.logo.format) }
+    FORM_LOGO   = { bytes = local.form_logo.content_base64, extension = upper(local.form_logo.format) }
     FAVICON_SVG = { bytes = base64encode(local.icon_svg), extension = "SVG" }
   }
 
