@@ -616,11 +616,11 @@ run "alarms_notify_the_topic" {
   }
 
   assert {
-    condition     = toset(keys(aws_cloudwatch_metric_alarm.people_function)) == toset(["Errors", "Throttles"]) && aws_cloudwatch_metric_alarm.people_function["Errors"].namespace == "AWS/Lambda" && aws_cloudwatch_metric_alarm.people_function["Throttles"].metric_name == "Throttles"
+    condition     = [for a in aws_cloudwatch_metric_alarm.people_function : a.metric_name] == ["Errors", "Throttles"] && aws_cloudwatch_metric_alarm.people_function[0].namespace == "AWS/Lambda"
     error_message = "The function is alarmed on Errors and Throttles."
   }
   assert {
-    condition     = aws_cloudwatch_metric_alarm.people_function["Errors"].dimensions["FunctionName"] == "people-example-com"
+    condition     = aws_cloudwatch_metric_alarm.people_function[0].dimensions["FunctionName"] == "people-example-com"
     error_message = "The function alarms are scoped to the people function."
   }
   assert {
@@ -628,7 +628,7 @@ run "alarms_notify_the_topic" {
     error_message = "The API is alarmed on 5xx for the default stage."
   }
   assert {
-    condition     = alltrue([for a in values(aws_cloudwatch_metric_alarm.people_function) : a.treat_missing_data == "notBreaching" && a.alarm_actions == toset(["arn:aws:sns:ca-central-1:123456789012:alarms"])]) && aws_cloudwatch_metric_alarm.people_api[0].treat_missing_data == "notBreaching"
+    condition     = alltrue([for a in aws_cloudwatch_metric_alarm.people_function : a.treat_missing_data == "notBreaching" && a.alarm_actions == toset(["arn:aws:sns:ca-central-1:123456789012:alarms"])]) && aws_cloudwatch_metric_alarm.people_api[0].treat_missing_data == "notBreaching"
     error_message = "Quiet periods are not breaches, and every alarm notifies the topic."
   }
 }
