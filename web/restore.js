@@ -34,5 +34,7 @@ export function createRestore({ local, tab }) {
       tab.removeItem(ATTEMPT);
     },
     signedOut: () => local.removeItem(MARKER),
+    // A storage event from another tab of this browser.
+    endedElsewhere: (event) => event.key === MARKER && event.newValue === null,
   };
 }

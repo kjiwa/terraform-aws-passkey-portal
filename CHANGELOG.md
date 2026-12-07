@@ -10,6 +10,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Input `fonts`: web fonts served from `/fonts/` and declared before `theme_css`. The CSP gains `font-src 'self'`.
 - `apps` entries take an optional `description`, shown on the tile.
 - `#/sign-out` signs out of the portal and Cognito, so another app can link to it.
+- A browser that signed in before restores the session without a prompt while Cognito's own session lasts, and keeps the page that was asked for. Signing out in one tab signs the others out.
 
 ### Changed
 

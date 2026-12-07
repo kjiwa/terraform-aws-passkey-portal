@@ -18,6 +18,7 @@ const STORAGE = {
   state: "oauth_state",
   token: "id_token",
   access: "access_token",
+  route: "return_route",
 };
 
 const suiteName = document.querySelector(".suite-name").textContent;
@@ -75,6 +76,7 @@ async function authorize(prompt) {
   const state = randomToken();
   sessionStorage.setItem(STORAGE.verifier, verifier);
   sessionStorage.setItem(STORAGE.state, state);
+  sessionStorage.setItem(STORAGE.route, location.hash);
   return authorizeUrl(config, redirectUri(), state, await challengeFor(verifier), prompt);
 }
 
@@ -118,9 +120,12 @@ function takePendingSignIn() {
     state: sessionStorage.getItem(STORAGE.state),
     verifier: sessionStorage.getItem(STORAGE.verifier),
   };
+  // The redirect URI carries no fragment, so the route travels in the tab.
+  const route = sessionStorage.getItem(STORAGE.route) ?? "";
   sessionStorage.removeItem(STORAGE.state);
   sessionStorage.removeItem(STORAGE.verifier);
-  history.replaceState(null, "", location.pathname);
+  sessionStorage.removeItem(STORAGE.route);
+  history.replaceState(null, "", `${location.pathname}${route}`);
   return pending;
 }
 
@@ -269,6 +274,13 @@ window.addEventListener("hashchange", () => {
     signOut();
   } else if (signedIn) {
     renderRoute();
+  }
+});
+
+window.addEventListener("storage", (event) => {
+  if (signedIn && restore.endedElsewhere(event)) {
+    clearTokens();
+    showSignedOut();
   }
 });
 

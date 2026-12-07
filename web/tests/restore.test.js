@@ -86,3 +86,10 @@ test("sign out clears the marker", () => {
   assert.equal(tab.shouldAttempt(), false);
   assert.equal(openTab().shouldAttempt(), false);
 });
+
+test("only another tab removing the marker ends this tab's session", () => {
+  const tab = browser()();
+  assert.equal(tab.endedElsewhere({ key: "signed_in", newValue: null }), true);
+  assert.equal(tab.endedElsewhere({ key: "signed_in", newValue: "yes" }), false);
+  assert.equal(tab.endedElsewhere({ key: "other", newValue: null }), false);
+});

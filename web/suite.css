@@ -91,6 +91,7 @@ input:focus-visible {
 }
 
 .menu-item[aria-current="page"] {
+  border-radius: 0;
   box-shadow: inset 3px 0 0 var(--accent);
   font-weight: 700;
 }
