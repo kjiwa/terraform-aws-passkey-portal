@@ -1,0 +1,283 @@
+/* Buttons, menus, the suite bar and the gate card. Tokens are declared in style.css. */
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Buttons */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--target);
+  min-width: var(--target);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.button.primary:hover {
+  border-color: color-mix(in srgb, var(--accent) 85%, var(--text));
+  background: color-mix(in srgb, var(--accent) 85%, var(--text));
+}
+
+/* Menus */
+
+.menu {
+  position: relative;
+}
+
+.menu-trigger {
+  max-width: 100%;
+  padding: 0 var(--space-3);
+}
+
+.menu-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-list {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 2;
+  width: var(--menu-width);
+  max-width: calc(100vw - 2 * var(--space-3));
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  list-style: none;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: var(--target);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.menu-item:hover {
+  background: var(--bg);
+}
+
+.menu-item[aria-current="page"] {
+  box-shadow: inset 3px 0 0 var(--accent);
+  font-weight: 700;
+}
+
+.menu-item[data-key="delete"] {
+  color: var(--danger);
+}
+
+/* Suite bar: wordmark, app switcher, account menu. */
+
+.suite-bar {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--bar);
+  padding: 0 var(--space-3);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.suite-home {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: var(--target);
+  min-height: var(--target);
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: var(--text-md);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.suite-mark {
+  flex: none;
+  width: var(--mark);
+  height: var(--mark);
+}
+
+.suite-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.suite-switcher {
+  min-width: 0;
+}
+
+.suite-account {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 5rem;
+  margin-left: auto;
+}
+
+.suite-links {
+  display: flex;
+  gap: var(--space-3);
+  margin: 0 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.suite-links li {
+  display: flex;
+  min-width: var(--target);
+}
+
+.navlink {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: var(--target);
+  padding: 0 var(--space-1);
+  border-bottom: 3px solid transparent;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.navlink span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.navlink[aria-current="page"] {
+  border-bottom-color: var(--accent);
+  font-weight: 700;
+}
+
+/* The bar's menus drop from the bar's edges, so neither can leave the screen. */
+.suite-bar .menu {
+  position: static;
+}
+
+.suite-bar .menu-list {
+  right: var(--space-3);
+}
+
+.suite-bar .suite-switcher .menu-list {
+  right: auto;
+  left: var(--space-3);
+}
+
+.suite-bar .menu-trigger::after {
+  content: "";
+  flex: none;
+  margin: 0.3em 0 0 var(--space-2);
+  border: 0.3em solid transparent;
+  border-top-color: currentColor;
+}
+
+.suite-switcher .menu {
+  display: none;
+}
+
+/* Folded, the switcher keeps its label; the wordmark and the handle truncate. */
+@media (width < 40rem) {
+  .suite-switcher {
+    flex: none;
+  }
+
+  .suite-links {
+    display: none;
+  }
+
+  .suite-switcher .menu {
+    display: block;
+  }
+}
+
+/* Hidden from sight only: the link keeps its name. */
+@media (width < 24rem) {
+  .suite-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+}
+
+/* Gate card: sign-in, not found and errors, centered below the bar. */
+
+main:has(> .gate:not([hidden])) {
+  display: flex;
+  flex-direction: column;
+  padding-block: var(--space-4);
+}
+
+main:has(> .gate:not([hidden])) > .notice {
+  align-self: center;
+  width: min(100%, var(--gate-width));
+}
+
+.gate {
+  width: min(100%, var(--gate-width));
+  margin: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.gate-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: var(--hero-aspect);
+  border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
+  object-fit: contain;
+}
+
+.gate-body {
+  padding: var(--space-4);
+}
+
+.gate .button {
+  width: 100%;
+}
+
+.gate-note {
+  margin: var(--space-3) 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}

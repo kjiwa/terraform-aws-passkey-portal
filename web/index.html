@@ -3,22 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sign in</title>
+  <title>${suite_name}</title>
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1e2127" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/suite.css">
+  <link rel="stylesheet" href="/fonts.css">
   <link rel="stylesheet" href="/theme.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
-  <header class="bar">
-    <p class="host"><img class="mark" src="/icon.svg" alt="" width="28" height="28"><span id="host"></span></p>
-    <nav id="nav" class="nav" aria-label="Main" hidden>
-      <ul id="nav-links" class="nav-links"></ul>
-      <button type="button" id="sign-out" class="button">Sign out</button>
-    </nav>
+  <header class="suite-bar">
+    <a class="suite-home" href="/"><img class="suite-mark" src="/icon.svg" alt="" width="28" height="28"><span class="suite-name">${suite_name}</span></a>
+    <nav id="switcher" class="suite-switcher" aria-label="Apps" hidden></nav>
+    <nav id="account-nav" class="suite-account" aria-label="Account" hidden></nav>
   </header>
   <main>
     <p id="status" class="notice" role="status"></p>
@@ -29,11 +29,14 @@
       <div class="skeleton" aria-hidden="true"></div>
     </section>
 
-    <section id="signed-out" data-view hidden>
-      <img class="hero" src="/logo" alt="" width="480" height="240">
-      <h1 tabindex="-1">Sign in</h1>
-      <p class="lede">Use your passkey, or your username and password the first time.</p>
-      <button type="button" id="sign-in" class="button primary">Sign in</button>
+    <section id="signed-out" class="gate" data-view hidden>
+      <img class="gate-art" src="/logo" alt="" width="480" height="240">
+      <div class="gate-body">
+        <h1 tabindex="-1">Sign in to ${suite_name}</h1>
+        <p class="lede">Use your passkey, or your username and password.</p>
+        <button type="button" id="sign-in" class="button primary">Sign in</button>
+        <p class="gate-note">First time? Use the password from your invitation email.</p>
+      </div>
     </section>
 
     <section id="home" data-view hidden>
@@ -57,16 +60,20 @@
       <div id="people-body"></div>
     </section>
 
-    <section id="not-found" data-view hidden>
-      <h1 tabindex="-1">That page does not exist</h1>
-      <p class="lede">Check the address, or go back to the start.</p>
-      <a class="button primary" href="#/">Go home</a>
+    <section id="not-found" class="gate" data-view hidden>
+      <div class="gate-body">
+        <h1 tabindex="-1">That page does not exist</h1>
+        <p class="lede">Check the address, or go back to the start.</p>
+        <a class="button primary" href="#/">Go home</a>
+      </div>
     </section>
 
-    <section id="error" data-view hidden>
-      <h1 tabindex="-1">Something went wrong</h1>
-      <p class="lede" id="error-text" role="alert"></p>
-      <button type="button" id="retry" class="button primary">Try again</button>
+    <section id="error" class="gate" data-view hidden>
+      <div class="gate-body">
+        <h1 tabindex="-1">Something went wrong</h1>
+        <p class="lede" id="error-text" role="alert"></p>
+        <button type="button" id="retry" class="button primary">Try again</button>
+      </div>
     </section>
   </main>
 

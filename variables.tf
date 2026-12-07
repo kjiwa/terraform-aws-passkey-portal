@@ -8,11 +8,23 @@ variable "domain" {
   }
 }
 
+variable "suite_name" {
+  description = "Name of the suite, shown as the page header's wordmark, in the sign-in heading and at the end of every page title."
+  type        = string
+  default     = "Portal"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9 ._-]{1,40}$", var.suite_name))
+    error_message = "suite_name must be 1 to 40 letters, digits, spaces, dots, underscores and hyphens, because it is written into the page's HTML as given."
+  }
+}
+
 variable "apps" {
-  description = "Tiles shown after sign-in, keyed by a stable name."
+  description = "Apps the page header and the signed-in tiles link to, keyed by a stable name and listed in key order."
   type = map(object({
-    name = string
-    url  = string
+    name        = string
+    url         = string
+    description = optional(string)
   }))
   default = {}
 
@@ -126,6 +138,36 @@ variable "theme_css" {
   description = "CSS loaded after the portal's stylesheet, which overrides its design tokens (custom properties on :root); null leaves the defaults."
   type        = string
   default     = null
+}
+
+variable "fonts" {
+  description = "Web fonts the page serves from /fonts/ and declares before theme_css, which names the families it uses."
+  type = list(object({
+    family       = string
+    weight       = number
+    woff2_base64 = string
+  }))
+  default = []
+
+  validation {
+    condition     = alltrue([for font in var.fonts : can(regex("^[A-Za-z0-9 ._-]{1,40}$", font.family))])
+    error_message = "Every fonts family must be 1 to 40 letters, digits, spaces, dots, underscores and hyphens, because it is written into a stylesheet and a file name."
+  }
+
+  validation {
+    condition     = alltrue([for font in var.fonts : contains([100, 200, 300, 400, 500, 600, 700, 800, 900], font.weight)])
+    error_message = "Every fonts weight must be a multiple of 100 from 100 to 900, because each file declares one static weight."
+  }
+
+  validation {
+    condition     = alltrue([for font in var.fonts : can(regex("^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$", font.woff2_base64)) && length(font.woff2_base64) > 0])
+    error_message = "Every fonts woff2_base64 must be non-empty valid base64, because it is uploaded as the file's bytes."
+  }
+
+  validation {
+    condition     = length(distinct([for font in var.fonts : "${replace(lower(font.family), "/[^a-z0-9]+/", "-")}-${font.weight}"])) == length(var.fonts)
+    error_message = "No two fonts entries may share a family and weight, because they would be served from the same file."
+  }
 }
 
 variable "login_settings" {

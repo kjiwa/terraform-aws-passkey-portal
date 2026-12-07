@@ -2,6 +2,26 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.8.0] - 2026-12-07
+
+### Added
+
+- Input `suite_name`, default `Portal`: the header wordmark, the sign-in heading and the end of every page title.
+- Input `fonts`: web fonts served from `/fonts/` and declared before `theme_css`. The CSP gains `font-src 'self'`.
+- `apps` entries take an optional `description`, shown on the tile.
+- `#/sign-out` signs out of the portal and Cognito, so another app can link to it.
+
+### Changed
+
+- The page header is a bar with the icon and wordmark and, signed in, an app switcher and an account menu holding Account, People and Sign out. The host name no longer appears in it.
+- Sign-in, not found and error views are a centered card.
+- Page titles are `<page> - <suite_name>` instead of `<page> - <host name>`.
+- `--text-xl` is 1.5rem. The theme colour follows the header, not the page background.
+
+### Fixed
+
+- A new tab no longer shows the sign-in card while the Cognito session is live.
+
 ## [0.7.0] - 2026-12-07
 
 ### Added

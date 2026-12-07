@@ -114,7 +114,7 @@ run "serves_every_page_file_with_its_content_type" {
   }
 
   assert {
-    condition     = toset(keys(aws_s3_object.site)) == toset(["404.html", "account-view.js", "add-person.js", "api.js", "app.js", "dialogs.js", "dom.js", "index.html", "menu.js", "notices.js", "people-view.js", "pkce.js", "profile.js", "router.js", "style.css", "theme-color.js", "token.js", "urls.js", "validate.js"])
+    condition     = toset(keys(aws_s3_object.site)) == toset(["404.html", "account-view.js", "add-person.js", "api.js", "app.js", "dialogs.js", "dom.js", "index.html", "menu.js", "notices.js", "people-view.js", "pkce.js", "profile.js", "restore.js", "router.js", "style.css", "suite-bar.js", "suite.css", "theme-color.js", "token.js", "urls.js", "validate.js"])
     error_message = "Every html, js and css file in web/ is uploaded, and nothing from web/tests."
   }
   assert {
@@ -131,8 +131,8 @@ run "brand_defaults_are_generic_and_cognito_keeps_its_own_style" {
   }
 
   assert {
-    condition     = toset(keys(aws_s3_object.brand)) == toset(["icon.svg", "theme.css"])
-    error_message = "The icon and the theme are always served."
+    condition     = toset(keys(aws_s3_object.brand)) == toset(["fonts.css", "icon.svg", "theme.css"])
+    error_message = "The icon, the theme and the font faces are always served."
   }
   assert {
     condition     = strcontains(aws_s3_object.brand["icon.svg"].content, "<svg") && aws_s3_object.logo.content_base64 == base64encode(aws_s3_object.brand["icon.svg"].content) && aws_s3_object.logo.content_type == "image/svg+xml"
@@ -653,5 +653,177 @@ run "alarms_notify_the_topic" {
   assert {
     condition     = alltrue([for a in aws_cloudwatch_metric_alarm.people_function : a.treat_missing_data == "notBreaching" && a.alarm_actions == toset(["arn:aws:sns:ca-central-1:123456789012:alarms"])]) && aws_cloudwatch_metric_alarm.people_api[0].treat_missing_data == "notBreaching"
     error_message = "Quiet periods are not breaches, and every alarm notifies the topic."
+  }
+}
+
+run "pages_carry_the_default_suite_name" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = strcontains(aws_s3_object.site["index.html"].content, "<title>Portal</title>") && strcontains(aws_s3_object.site["index.html"].content, "<span class=\"suite-name\">Portal</span>")
+    error_message = "Without suite_name the title and the wordmark read Portal."
+  }
+  assert {
+    condition     = strcontains(aws_s3_object.site["404.html"].content, "<title>Page not found - Portal</title>")
+    error_message = "The 404 page is titled by page, then suite."
+  }
+  assert {
+    condition     = length(aws_s3_object.font) == 0 && !strcontains(aws_s3_object.brand["fonts.css"].content, "@font-face")
+    error_message = "Without fonts no font file or face is served."
+  }
+}
+
+run "suite_name_is_rendered_into_the_pages" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    suite_name = "Example Suite"
+  }
+
+  assert {
+    condition     = strcontains(aws_s3_object.site["index.html"].content, "<span class=\"suite-name\">Example Suite</span>") && strcontains(aws_s3_object.site["index.html"].content, "Sign in to Example Suite")
+    error_message = "The wordmark and the sign-in heading name the suite before any script runs."
+  }
+  assert {
+    condition     = strcontains(aws_s3_object.site["404.html"].content, "<title>Page not found - Example Suite</title>") && !strcontains(aws_s3_object.site["404.html"].content, "$${")
+    error_message = "The 404 page is rendered too, with no placeholder left."
+  }
+  assert {
+    condition     = aws_s3_object.site["index.html"].content_type == "text/html; charset=utf-8" && aws_s3_object.site["404.html"].content_type == "text/html; charset=utf-8"
+    error_message = "Rendered pages are still served as HTML."
+  }
+}
+
+run "rejects_a_suite_name_that_could_break_the_markup" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    suite_name = "<script>"
+  }
+
+  expect_failures = [var.suite_name]
+}
+
+run "fonts_are_served_with_their_faces" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    fonts = [
+      { family = "Example Mono", weight = 400, woff2_base64 = "d09GMgAB" },
+      { family = "Example Mono", weight = 700, woff2_base64 = "d09GMv8=" },
+    ]
+  }
+
+  assert {
+    condition     = toset(keys(aws_s3_object.font)) == toset(["fonts/example-mono-400.woff2", "fonts/example-mono-700.woff2"])
+    error_message = "Each face is served from /fonts/ under its family and weight."
+  }
+  assert {
+    condition     = aws_s3_object.font["fonts/example-mono-700.woff2"].content_type == "font/woff2" && aws_s3_object.font["fonts/example-mono-700.woff2"].content_base64 == "d09GMv8="
+    error_message = "The bytes are uploaded as given, as font/woff2."
+  }
+  assert {
+    condition     = strcontains(aws_s3_object.brand["fonts.css"].content, "font-family: \"Example Mono\";") && strcontains(aws_s3_object.brand["fonts.css"].content, "url(\"/fonts/example-mono-400.woff2\") format(\"woff2\")") && strcontains(aws_s3_object.brand["fonts.css"].content, "font-display: swap;")
+    error_message = "fonts.css declares a swapping face for each file."
+  }
+  assert {
+    condition     = strcontains(aws_cloudfront_response_headers_policy.this.security_headers_config[0].content_security_policy[0].content_security_policy, "font-src 'self'")
+    error_message = "The CSP allows the portal's own fonts."
+  }
+  assert {
+    condition     = alltrue([for page in ["index.html", "404.html"] : can(regex("href=\"/fonts\\.css\">\\s*<link rel=\"stylesheet\" href=\"/theme\\.css\">", aws_s3_object.site[page].content))])
+    error_message = "Every page links fonts.css before theme.css."
+  }
+}
+
+run "rejects_a_font_family_that_could_break_the_stylesheet" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    fonts = [{ family = "a\"; }", weight = 400, woff2_base64 = "d09GMgAB" }]
+  }
+
+  expect_failures = [var.fonts]
+}
+
+run "rejects_a_font_weight_css_does_not_name" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    fonts = [{ family = "Example", weight = 450, woff2_base64 = "d09GMgAB" }]
+  }
+
+  expect_failures = [var.fonts]
+}
+
+run "rejects_a_font_that_is_not_base64" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    fonts = [{ family = "Example", weight = 400, woff2_base64 = "not base64" }]
+  }
+
+  expect_failures = [var.fonts]
+}
+
+run "rejects_two_fonts_that_would_share_a_file" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    fonts = [
+      { family = "Example Mono", weight = 400, woff2_base64 = "d09GMgAB" },
+      { family = "example-mono", weight = 400, woff2_base64 = "d09GMgAB" },
+    ]
+  }
+
+  expect_failures = [var.fonts]
+}
+
+run "app_descriptions_reach_the_page_settings" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  override_resource {
+    target          = aws_cognito_user_pool_client.this
+    override_during = plan
+    values          = { id = "client123" }
+  }
+  variables {
+    apps = {
+      docs = { name = "Docs", url = "https://docs.example.net/" }
+      mail = { name = "Mail", url = "https://mail.example.net/", description = "Read and send mail." }
+    }
+  }
+
+  assert {
+    condition     = jsondecode(aws_s3_object.config.content).apps[1].description == "Read and send mail." && jsondecode(aws_s3_object.config.content).apps[0].description == null
+    error_message = "A tile's description is passed through, and is optional."
   }
 }

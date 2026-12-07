@@ -6,7 +6,7 @@ function authUrl(config, path, params) {
   return `https://${config.authHost}${path}?${new URLSearchParams(params)}`;
 }
 
-export function authorizeUrl(config, redirectUri, state, challenge) {
+export function authorizeUrl(config, redirectUri, state, challenge, prompt) {
   return authUrl(config, "/oauth2/authorize", {
     response_type: "code",
     client_id: config.clientId,
@@ -15,6 +15,7 @@ export function authorizeUrl(config, redirectUri, state, challenge) {
     state,
     code_challenge: challenge,
     code_challenge_method: "S256",
+    ...(prompt && { prompt }),
   });
 }
 
