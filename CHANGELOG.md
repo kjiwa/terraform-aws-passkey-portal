@@ -2,6 +2,12 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.6.1] - 2026-12-06
+
+### Fixed
+
+- The people function alarms use `count`, so a sensitive `people` input no longer fails the plan with "Invalid for_each argument". The alarm addresses are `people_function[0]` and `[1]`; 0.6.0 failed that plan, so none exist to move.
+
 ## [0.6.0] - 2026-12-06
 
 ### Added

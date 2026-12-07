@@ -6,16 +6,18 @@ resource "aws_cloudwatch_log_group" "this" {
 }
 
 locals {
-  people_alarm_metrics = var.alarm_topic_arn != null && local.people_enabled ? toset(["Errors", "Throttles"]) : toset([])
+  people_alarm_metrics = ["Errors", "Throttles"]
 }
 
+# count, not for_each: people derives from caller values that may be sensitive,
+# and a sensitive value cannot be a for_each argument.
 resource "aws_cloudwatch_metric_alarm" "people_function" {
-  for_each = local.people_alarm_metrics
+  count = var.alarm_topic_arn != null && local.people_enabled ? length(local.people_alarm_metrics) : 0
 
-  alarm_name          = "${local.people_function_name}-${lower(each.key)}"
-  alarm_description   = "The people function reported ${lower(each.key)}."
+  alarm_name          = "${local.people_function_name}-${lower(local.people_alarm_metrics[count.index])}"
+  alarm_description   = "The people function reported ${lower(local.people_alarm_metrics[count.index])}."
   namespace           = "AWS/Lambda"
-  metric_name         = each.key
+  metric_name         = local.people_alarm_metrics[count.index]
   dimensions          = { FunctionName = aws_lambda_function.this[0].function_name }
   statistic           = "Sum"
   period              = 300
