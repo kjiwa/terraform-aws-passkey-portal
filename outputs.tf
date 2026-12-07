@@ -37,3 +37,8 @@ output "people_function_name" {
   description = "Name of the people Lambda function for direct invocation, or null without the people input."
   value       = one(aws_lambda_function.this[*].function_name)
 }
+
+output "mail_parameter_prefix" {
+  description = "SSM path prefix under which each person's generated mail password is stored, or null without the people input."
+  value       = var.people == null ? null : local.mail_parameter_prefix
+}

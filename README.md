@@ -173,6 +173,7 @@ sh scripts/tests/run.sh
 | ---- | ----------- |
 | dns\_records | DNS records to publish at the domain's DNS host, as name, type and content with fully qualified names. |
 | issuer | OIDC issuer URL of the user pool, which an app's discovery request starts from. |
+| mail\_parameter\_prefix | SSM path prefix under which each person's generated mail password is stored, or null without the people input. |
 | oidc\_client\_ids | App client ID of each oidc\_clients key. The secret is read from Cognito with DescribeUserPoolClient. |
 | people\_function\_name | Name of the people Lambda function for direct invocation, or null without the people input. |
 | user\_pool\_id | Cognito user pool ID, for listing and administering users with the AWS CLI. |
