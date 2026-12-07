@@ -2,6 +2,12 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.8.1] - 2026-12-07
+
+### Fixed
+
+- In forced-colors mode the app switcher underlined every app, not only the current one.
+
 ## [0.8.0] - 2026-12-07
 
 ### Added
