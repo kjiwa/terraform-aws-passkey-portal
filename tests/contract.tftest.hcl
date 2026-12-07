@@ -448,8 +448,8 @@ run "no_backend_without_people" {
     error_message = "Without people the distribution has only the bucket origin and no API behavior."
   }
   assert {
-    condition     = output.people_function_name == null
-    error_message = "Without people there is no function name."
+    condition     = output.people_function_name == null && output.mail_parameter_prefix == null
+    error_message = "Without people there is no function name or parameter prefix."
   }
   assert {
     condition     = aws_cognito_user_group.admins.name == "admins"
@@ -471,6 +471,10 @@ run "people_builds_the_backend_behind_the_distribution" {
   assert {
     condition     = aws_lambda_function.this[0].runtime == "nodejs24.x" && aws_lambda_function.this[0].architectures == tolist(["arm64"]) && aws_lambda_function.this[0].handler == "handler.handler" && aws_lambda_function.this[0].timeout == 29
     error_message = "The function runs the handler on arm64 within API Gateway's timeout."
+  }
+  assert {
+    condition     = output.mail_parameter_prefix == "/example.com/mail"
+    error_message = "The mail parameter prefix output must match the one the people function reads."
   }
   assert {
     condition     = aws_lambda_function.this[0].environment[0].variables["ADMIN_GROUP"] == "admins" && aws_lambda_function.this[0].environment[0].variables["MAIL_PARAMETER_PREFIX"] == "/example.com/mail" && aws_lambda_function.this[0].environment[0].variables["RESERVED_HANDLES"] == "[\"postmaster\"]" && aws_lambda_function.this[0].environment[0].variables["MIGADU_TOKEN_PARAMETER"] == "/example.com/migadu-token"
