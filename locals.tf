@@ -83,10 +83,14 @@ locals {
   form_logo = var.login_logo_is_icon ? { content_base64 = base64encode(local.icon_svg), format = "svg" } : local.logo
 
   # Managed login accepts a logo only together with explicit settings.
-  login_assets = var.login_settings == null ? {} : {
-    FORM_LOGO   = { bytes = local.form_logo.content_base64, extension = upper(local.form_logo.format) }
-    FAVICON_SVG = { bytes = base64encode(local.icon_svg), extension = "SVG" }
+  header_logo_assets = var.login_header_logo == null ? {} : {
+    for mode, svg in { LIGHT = var.login_header_logo.light_svg, DARK = var.login_header_logo.dark_svg } :
+    "PAGE_HEADER_LOGO/${mode}" => { category = "PAGE_HEADER_LOGO", color_mode = mode, bytes = base64encode(svg), extension = "SVG" }
   }
+  login_assets = var.login_settings == null ? {} : merge(local.header_logo_assets, {
+    "FORM_LOGO/DYNAMIC"   = { category = "FORM_LOGO", color_mode = "DYNAMIC", bytes = local.form_logo.content_base64, extension = upper(local.form_logo.format) }
+    "FAVICON_SVG/DYNAMIC" = { category = "FAVICON_SVG", color_mode = "DYNAMIC", bytes = base64encode(local.icon_svg), extension = "SVG" }
+  })
 
   people_enabled = var.people != null
   people_origin  = "people"

@@ -2,6 +2,12 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.9.0] - 2026-12-07
+
+### Added
+
+- Input `login_header_logo` (`light_svg`, `dark_svg`) puts a logo in managed login's page header.
+
 ## [0.8.1] - 2026-12-07
 
 ### Fixed
