@@ -827,3 +827,32 @@ run "app_descriptions_reach_the_page_settings" {
     error_message = "A tile's description is passed through, and is optional."
   }
 }
+
+run "login_header_logo_is_one_asset_per_color_mode" {
+  command = plan
+
+  variables {
+    login_settings    = "{}"
+    login_header_logo = { light_svg = "<svg id=\"light\"/>", dark_svg = "<svg id=\"dark\"/>" }
+  }
+
+  assert {
+    condition     = toset([for a in aws_cognito_managed_login_branding.this["portal"].asset : "${a.category}/${a.color_mode}"]) == toset(["FORM_LOGO/DYNAMIC", "FAVICON_SVG/DYNAMIC", "PAGE_HEADER_LOGO/LIGHT", "PAGE_HEADER_LOGO/DARK"])
+    error_message = "The header logo must reach managed login once for light and once for dark."
+  }
+
+  assert {
+    condition     = one([for a in aws_cognito_managed_login_branding.this["portal"].asset : a.bytes if a.category == "PAGE_HEADER_LOGO" && a.color_mode == "DARK"]) == base64encode("<svg id=\"dark\"/>")
+    error_message = "The dark asset must carry the dark markup."
+  }
+}
+
+run "rejects_a_login_header_logo_with_a_script" {
+  command = plan
+
+  variables {
+    login_header_logo = { light_svg = "<svg><script>1</script></svg>", dark_svg = "<svg/>" }
+  }
+
+  expect_failures = [var.login_header_logo]
+}

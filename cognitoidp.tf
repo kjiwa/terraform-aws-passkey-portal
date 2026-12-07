@@ -137,8 +137,8 @@ resource "aws_cognito_managed_login_branding" "this" {
 
     content {
       bytes      = asset.value.bytes
-      category   = asset.key
-      color_mode = "DYNAMIC"
+      category   = asset.value.category
+      color_mode = asset.value.color_mode
       extension  = asset.value.extension
     }
   }

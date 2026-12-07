@@ -128,6 +128,20 @@ variable "logo" {
   }
 }
 
+variable "login_header_logo" {
+  description = "SVG markup for managed login's page header, one per color mode; login_settings decides whether the header shows."
+  type = object({
+    light_svg = string
+    dark_svg  = string
+  })
+  default = null
+
+  validation {
+    condition     = var.login_header_logo == null || try(alltrue([for svg in values(var.login_header_logo) : !can(regex("(?i)<([\\w.-]+:)?(script|foreignObject)|javascript:|\\son\\w+\\s*=", svg))]), false)
+    error_message = "login_header_logo must not contain a script, a foreignObject or an event handler attribute."
+  }
+}
+
 variable "login_logo_is_icon" {
   description = "Show the icon, not the splash logo, as managed login's form logo, which is drawn too small for a wide image."
   type        = bool
