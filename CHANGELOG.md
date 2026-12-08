@@ -2,6 +2,12 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.10.2] - 2026-12-07
+
+### Changed
+
+- `--menu-width` is 16rem, so an email address or a two-word label in a monospace font fits a menu row.
+
 ## [0.10.1] - 2026-12-07
 
 ### Fixed
