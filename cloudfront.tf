@@ -10,18 +10,18 @@ resource "aws_cloudfront_origin_access_control" "this" {
   signing_protocol                  = "sigv4"
 }
 
-# HSTS omits includeSubdomains and preload: they bind every subdomain of the
-# apex, which this module does not own. The policy applies to the portal and
-# mta-sts. hosts; Cognito serves auth. with its own headers.
+# includeSubDomains binds every subdomain of the apex, so each must serve HTTPS.
+# The policy applies to the portal and mta-sts. hosts; Cognito serves auth. with
+# its own headers.
 resource "aws_cloudfront_response_headers_policy" "this" {
   name    = "portal-${replace(var.domain, ".", "-")}"
   comment = "HSTS, CSP, nosniff, referrer and frame policy for ${var.domain}."
 
   security_headers_config {
     strict_transport_security {
-      access_control_max_age_sec = 31536000
-      include_subdomains         = false
-      preload                    = false
+      access_control_max_age_sec = 63072000
+      include_subdomains         = true
+      preload                    = true
       override                   = true
     }
 

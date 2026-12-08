@@ -1,6 +1,6 @@
 resource "aws_cognito_user_pool" "this" {
   name                = var.domain
-  user_pool_tier      = "ESSENTIALS"
+  user_pool_tier      = var.threat_protection ? "PLUS" : "ESSENTIALS"
   deletion_protection = "ACTIVE"
 
   auto_verified_attributes = ["email"]
@@ -18,6 +18,14 @@ resource "aws_cognito_user_pool" "this" {
   web_authn_configuration {
     relying_party_id  = var.domain
     user_verification = "required"
+  }
+
+  dynamic "user_pool_add_ons" {
+    for_each = var.threat_protection ? ["ENFORCED"] : []
+
+    content {
+      advanced_security_mode = user_pool_add_ons.value
+    }
   }
 
   password_policy {
@@ -49,6 +57,22 @@ resource "aws_cognito_user_pool" "this" {
 
   email_configuration {
     email_sending_account = "COGNITO_DEFAULT"
+  }
+}
+
+# No account takeover block: the pool has no second factor to challenge with, so
+# acting on a risky sign-in would lock the person out.
+resource "aws_cognito_risk_configuration" "this" {
+  count = var.threat_protection ? 1 : 0
+
+  user_pool_id = aws_cognito_user_pool.this.id
+
+  compromised_credentials_risk_configuration {
+    event_filter = ["SIGN_IN", "PASSWORD_CHANGE"]
+
+    actions {
+      event_action = "BLOCK"
+    }
   }
 }
 

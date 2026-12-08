@@ -176,6 +176,16 @@ function renderTiles(apps) {
   byId("no-apps").hidden = apps.length > 0;
 }
 
+function privacyLine(app) {
+  return el("li", {}, el("strong", {}, app.name), `: ${app.privacy}`);
+}
+
+function renderPrivacy(apps) {
+  const lines = apps.filter((app) => app.privacy).map(privacyLine);
+  byId("privacy-lines").replaceChildren(...lines);
+  byId("privacy").hidden = lines.length === 0;
+}
+
 function renderSuiteBar(route) {
   showSuiteBar({
     apps: config.apps,
@@ -222,6 +232,7 @@ async function enterSignedIn(claims) {
   session = { api: me !== null, admin: me?.admin === true, address: me?.address ?? "", client };
   byId("greeting").textContent = `Welcome, ${profile.handle || "there"}`;
   renderTiles(config.apps);
+  renderPrivacy(config.apps);
   for (const link of document.querySelectorAll("[data-passkey]")) {
     link.href = passkeyUrl(config, redirectUri());
   }

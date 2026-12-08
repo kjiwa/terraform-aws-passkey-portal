@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { chromium } from "playwright";
-import { fakeSession, serve, STATUS_URL } from "./serve.mjs";
+import { APPS, fakeSession, serve, STATUS_URL } from "./serve.mjs";
 
 const WIDTHS = [393, 1280];
 const SCHEMES = ["light", "dark"];
@@ -91,6 +91,17 @@ test("without a status URL neither card links to a status page", async () => {
       assert.equal(await page.locator("a.status-link, .gate-footer").count(), 0);
       assert.doesNotMatch(await page.locator("main").innerHTML(), /status_url|%\{|Service status/);
     }
+  } finally {
+    unset.close();
+  }
+});
+
+test("without privacy lines Home shows no privacy section", async () => {
+  const unset = await serve(0, { apps: APPS.map(({ privacy, ...app }) => app) });
+  try {
+    const page = await open({ width: 393, scheme: "light", signedIn: true, origin: unset.url });
+    assert.equal(await page.locator("#privacy:visible").count(), 0);
+    assert.equal(await page.locator("#privacy li").count(), 0);
   } finally {
     unset.close();
   }
@@ -263,6 +274,19 @@ for (const width of WIDTHS) {
             await assertToken(page, "borderBottomLeftRadius", `${card} .gate-art`, "var(--radius)");
           }
         }
+      });
+
+      test("Home says who can read what, one line per app that has one", async () => {
+        const page = await open({ width, scheme, signedIn: true });
+        assert.equal(await page.locator("#home #privacy h2").innerText(), "Who can read what");
+        const expected = APPS.filter((app) => app.privacy).map((app) => `${app.name}: ${app.privacy}`);
+        assert.deepEqual(await page.locator("#privacy li").allInnerTexts(), expected);
+        await assertToken(page, "color", "#privacy li", "var(--muted)");
+        await assertToken(page, "fontSize", "#privacy li", "var(--text-sm)");
+        for (const line of await page.locator("#privacy li").all()) {
+          assert.ok(await line.evaluate((node) => node.scrollWidth <= node.clientWidth), "privacy line wraps");
+        }
+        assert.equal(await page.locator("#privacy :is(a, button)").count(), 0);
       });
 
       test("the passkey note reads as one paragraph", async () => {

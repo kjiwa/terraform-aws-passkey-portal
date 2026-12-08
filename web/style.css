@@ -141,6 +141,36 @@ h1:focus {
   border-color: var(--accent);
 }
 
+.privacy {
+  margin: var(--space-4) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.privacy h2 {
+  margin: 0 0 var(--space-2);
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: var(--text-md);
+}
+
+.privacy ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.privacy li + li {
+  margin-top: var(--space-2);
+}
+
+.privacy strong {
+  color: var(--text);
+}
+
 .skeleton {
   height: 5rem;
   border-radius: var(--radius);

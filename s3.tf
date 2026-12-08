@@ -122,7 +122,7 @@ resource "aws_s3_object" "config" {
   content = jsonencode({
     authHost = local.auth_host
     clientId = aws_cognito_user_pool_client.this.id
-    apps     = [for app in values(var.apps) : { name = app.name, url = app.url, description = app.description }]
+    apps     = [for app in values(var.apps) : { name = app.name, url = app.url, description = app.description, privacy = app.privacy }]
   })
   content_type  = "application/json"
   cache_control = "no-cache"

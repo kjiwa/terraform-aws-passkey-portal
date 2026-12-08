@@ -31,7 +31,7 @@ module "portal" {
   tls_rpt_address = "postmaster@example.com"
 
   apps = {
-    mail = { name = "Mail", url = "https://mail.example.net/" }
+    mail = { name = "Mail", url = "https://mail.example.net/", privacy = "The mail provider can read it." }
   }
 
   oidc_clients = {
