@@ -9,6 +9,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const AUTH = "auth.example.com";
 const SUITE = "Example Suite";
 const HANDLE = "kai";
+export const STATUS_URL = "https://status.example.net/";
 
 const TYPES = { html: "text/html; charset=utf-8", css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8", svg: "image/svg+xml", json: "application/json" };
 
@@ -48,21 +49,27 @@ function fixture(path) {
   return fixed[path]?.() ?? null;
 }
 
-function page(path) {
+// The one template directive the pages use.
+const STATUS_BLOCK = /%\{ if status_url != null ~\}\n([\s\S]*?)%\{ endif ~\}\n/g;
+
+const render = (body, statusUrl) =>
+  body.replace(STATUS_BLOCK, (_, block) => (statusUrl ? block : "")).replaceAll("${suite_name}", SUITE).replaceAll("${status_url}", statusUrl ?? "");
+
+function page(path, statusUrl) {
   const name = path === "/" ? "index.html" : path.slice(1);
   if (!/^[a-z0-9-]+\.(html|js|css)$/.test(name) || !existsSync(`${ROOT}/web/${name}`)) {
     return null;
   }
   const type = name.split(".").pop();
   const body = readFileSync(`${ROOT}/web/${name}`, "utf8");
-  return [type, type === "html" ? body.replaceAll("${suite_name}", SUITE) : body];
+  return [type, type === "html" ? render(body, statusUrl) : body];
 }
 
-export function serve(port = 0) {
+export function serve(port = 0, { statusUrl = STATUS_URL } = {}) {
   const csp = contentSecurityPolicy();
   const server = createServer((request, response) => {
     const path = new URL(request.url, "http://x").pathname;
-    const found = fixture(path) ?? page(path);
+    const found = fixture(path) ?? page(path, statusUrl);
     const [type, body] = found ?? ["html", "not found"];
     response.writeHead(found ? 200 : 404, { "Content-Type": TYPES[type], "Content-Security-Policy": csp, "X-Content-Type-Options": "nosniff" });
     response.end(body);
