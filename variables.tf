@@ -31,11 +31,12 @@ variable "status_url" {
 }
 
 variable "apps" {
-  description = "Apps the page header and the signed-in tiles link to, keyed by a stable name and listed in key order."
+  description = "Apps the page header and the signed-in tiles link to, keyed by a stable name and listed in key order; Home lists each privacy line after the app's name, under \"Who can read what\"."
   type = map(object({
     name        = string
     url         = string
     description = optional(string)
+    privacy     = optional(string)
   }))
   default = {}
 
@@ -43,6 +44,12 @@ variable "apps" {
     condition     = alltrue([for app in values(var.apps) : startswith(app.url, "https://")])
     error_message = "Every apps url must start with https://, because the portal links to it from a page served over HTTPS."
   }
+}
+
+variable "threat_protection" {
+  description = "Block compromised passwords at sign-in and password change; puts the user pool on the Plus tier, which Cognito bills per monthly active user."
+  type        = bool
+  default     = false
 }
 
 variable "oidc_clients" {

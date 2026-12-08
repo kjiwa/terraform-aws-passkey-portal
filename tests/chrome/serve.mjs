@@ -13,10 +13,10 @@ export const STATUS_URL = "https://status.example.net/";
 
 const TYPES = { html: "text/html; charset=utf-8", css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8", svg: "image/svg+xml", json: "application/json" };
 
-const APPS = [
-  { name: "Documents and spreadsheets for the whole household", url: "https://docs.example.net/", description: "Write, calculate and plan together, with a very long description that has to wrap inside its tile without widening it." },
-  { name: "Mail", url: "https://mail.example.net/", description: null },
-  { name: "Photographs-of-the-extended-family-reunion-in-the-mountains", url: "https://photos.example.net/" },
+export const APPS = [
+  { name: "Documents and spreadsheets for the whole household", url: "https://docs.example.net/", description: "Write, calculate and plan together, with a very long description that has to wrap inside its tile without widening it.", privacy: "Saved encrypted. Your sign-in unlocks it, so the person who runs this suite could unlock it too, and so could anyone who takes over that person's account." },
+  { name: "Mail", url: "https://mail.example.net/", description: null, privacy: "Encrypted between mail servers and stored by the mail provider, who can read it. Share private things in Documents instead." },
+  { name: "Photographs-of-the-extended-family-reunion-in-the-mountains", url: "https://photos.example.net/", privacy: "Kept-at-https://photos.example.net/a-single-unbroken-run-of-text-that-is-longer-than-the-card-is-wide-at-any-phone-width" },
   { name: "Calendars and contacts", url: "https://cal.example.net/", description: "Shared calendars." },
   { name: "Wiki", url: "https://wiki.example.net/" },
 ];
@@ -33,11 +33,11 @@ function contentSecurityPolicy() {
     .join("; ");
 }
 
-function fixture(path) {
+function fixture(path, apps) {
   const json = (value) => ["json", JSON.stringify(value)];
   const icon = () => ["svg", readFileSync(`${ROOT}/web/brand/icon.svg`)];
   const fixed = {
-    "/config.json": () => json({ authHost: AUTH, clientId: "client123", apps: APPS }),
+    "/config.json": () => json({ authHost: AUTH, clientId: "client123", apps }),
     "/api/me": () => json({ admin: true, address: `${HANDLE}@example.com` }),
     "/api/me/mail-password": () => json({ address: `${HANDLE}@example.com`, password: "x".repeat(64), imap: "imap.example.net:993", smtp: "smtp.example.net:465", dav: "dav.example.net:443" }),
     "/api/people": () => json({ people: PEOPLE }),
@@ -65,11 +65,11 @@ function page(path, statusUrl) {
   return [type, type === "html" ? render(body, statusUrl) : body];
 }
 
-export function serve(port = 0, { statusUrl = STATUS_URL } = {}) {
+export function serve(port = 0, { statusUrl = STATUS_URL, apps = APPS } = {}) {
   const csp = contentSecurityPolicy();
   const server = createServer((request, response) => {
     const path = new URL(request.url, "http://x").pathname;
-    const found = fixture(path) ?? page(path, statusUrl);
+    const found = fixture(path, apps) ?? page(path, statusUrl);
     const [type, body] = found ?? ["html", "not found"];
     response.writeHead(found ? 200 : 404, { "Content-Type": TYPES[type], "Content-Security-Policy": csp, "X-Content-Type-Options": "nosniff" });
     response.end(body);

@@ -2,6 +2,17 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.13.0] - 2026-12-08
+
+### Added
+
+- `apps[*].privacy`: Home lists each app's line under "Who can read what".
+- Input `threat_protection`: the user pool moves to the Plus tier, billed per monthly active user, and blocks compromised passwords at sign-in and password change.
+
+### Changed
+
+- HSTS lasts two years and sends `includeSubDomains`, so every subdomain of `domain` must serve HTTPS.
+
 ## [0.12.0] - 2026-12-08
 
 ### Added

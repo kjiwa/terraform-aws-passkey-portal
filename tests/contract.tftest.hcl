@@ -83,6 +83,34 @@ run "pool_is_invite_only_with_passkeys" {
     condition     = aws_cognito_user_pool_domain.this.domain == "auth.example.com" && aws_cognito_user_pool_domain.this.managed_login_version == 2
     error_message = "Managed login v2 serves from the auth host."
   }
+  assert {
+    condition     = length(aws_cognito_user_pool.this.user_pool_add_ons) == 0 && length(aws_cognito_risk_configuration.this) == 0
+    error_message = "Without threat_protection the pool carries no add-on and no risk configuration."
+  }
+}
+
+run "threat_protection_blocks_compromised_passwords" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    threat_protection = true
+  }
+
+  assert {
+    condition     = aws_cognito_user_pool.this.user_pool_tier == "PLUS" && aws_cognito_user_pool.this.user_pool_add_ons[0].advanced_security_mode == "ENFORCED"
+    error_message = "Threat protection needs the Plus tier and enforced mode."
+  }
+  assert {
+    condition     = aws_cognito_risk_configuration.this[0].compromised_credentials_risk_configuration[0].actions[0].event_action == "BLOCK" && aws_cognito_risk_configuration.this[0].compromised_credentials_risk_configuration[0].event_filter == toset(["SIGN_IN", "PASSWORD_CHANGE"])
+    error_message = "A compromised password is blocked at sign-in and at password change."
+  }
+  assert {
+    condition     = length(aws_cognito_risk_configuration.this[0].account_takeover_risk_configuration) == 0
+    error_message = "Without a second factor, acting on a risky sign-in would lock people out."
+  }
 }
 
 run "edge_serves_the_page_with_security_headers" {
@@ -103,6 +131,10 @@ run "edge_serves_the_page_with_security_headers" {
   assert {
     condition     = aws_cognito_user_pool_client.this.callback_urls == toset(["https://example.com/"])
     error_message = "The client redirects only to the portal."
+  }
+  assert {
+    condition     = aws_cloudfront_response_headers_policy.this.security_headers_config[0].strict_transport_security[0].access_control_max_age_sec == 63072000 && aws_cloudfront_response_headers_policy.this.security_headers_config[0].strict_transport_security[0].include_subdomains && !coalesce(aws_cloudfront_response_headers_policy.this.security_headers_config[0].strict_transport_security[0].preload, false)
+    error_message = "HSTS lasts two years, covers subdomains and does not ask to be preloaded."
   }
 }
 
@@ -910,6 +942,30 @@ run "app_descriptions_reach_the_page_settings" {
   assert {
     condition     = jsondecode(aws_s3_object.config.content).apps[1].description == "Read and send mail." && jsondecode(aws_s3_object.config.content).apps[0].description == null
     error_message = "A tile's description is passed through, and is optional."
+  }
+}
+
+run "app_privacy_lines_reach_the_page_settings" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  override_resource {
+    target          = aws_cognito_user_pool_client.this
+    override_during = plan
+    values          = { id = "client123" }
+  }
+  variables {
+    apps = {
+      docs = { name = "Docs", url = "https://docs.example.net/" }
+      mail = { name = "Mail", url = "https://mail.example.net/", privacy = "The mail provider can read it." }
+    }
+  }
+
+  assert {
+    condition     = jsondecode(aws_s3_object.config.content).apps[1].privacy == "The mail provider can read it." && jsondecode(aws_s3_object.config.content).apps[0].privacy == null
+    error_message = "An app's privacy line is passed through, and is optional."
   }
 }
 
