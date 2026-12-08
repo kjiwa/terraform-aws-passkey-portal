@@ -307,9 +307,9 @@
   }
 }
 
-/* Hidden from sight only: the link keeps its name. */
+/* Hidden from sight only, and only beside a mark: the link keeps its name. */
 @media (max-width: 23.999rem) {
-  .suite-name {
+  .suite-mark + .suite-name {
     position: absolute;
     width: 1px;
     height: 1px;
