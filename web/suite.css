@@ -27,7 +27,6 @@
   --gate-width: 26rem;
   --gate-wide: 56rem;
 
-  /* Sidebar rows: the hovered one and the current one. */
   --nav-hover: color-mix(in srgb, var(--text) 7%, transparent);
   --nav-current: color-mix(in srgb, var(--accent) 14%, var(--bg));
   --nav-current-text: color-mix(in srgb, var(--accent) 80%, var(--text));
@@ -400,9 +399,8 @@ main:has(> .gate:not([hidden])) > .notice {
   color: inherit;
 }
 
-/* With room for two columns, a card with art puts it beside the body. */
 @media (min-width: 60rem) {
-  .gate:has(> .gate-art) {
+  .gate:not([hidden]):has(> .gate-art) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: center;
@@ -417,5 +415,9 @@ main:has(> .gate:not([hidden])) > .notice {
 
   .gate:has(> .gate-art) > .gate-body {
     padding: 0;
+  }
+
+  main:has(> .gate:not([hidden]) > .gate-art) > .notice {
+    max-width: var(--gate-wide);
   }
 }
