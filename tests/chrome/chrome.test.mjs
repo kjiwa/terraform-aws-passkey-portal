@@ -265,6 +265,16 @@ for (const width of WIDTHS) {
         }
       });
 
+      test("the passkey note reads as one paragraph", async () => {
+        const page = await open({ width, scheme, signedIn: true });
+        const note = "#home .gate-note:has([data-passkey])";
+        const lineHeight = parseFloat(await page.locator(note).evaluate((el) => getComputedStyle(el).lineHeight));
+        const { height } = await rect(page, note);
+        near(height, Math.round(height / lineHeight) * lineHeight, "the link adds no height to its line");
+        const link = await rect(page, `${note} .link`);
+        assert.ok(link.height >= (await px(page, "var(--target)")) - TOLERANCE, "link height");
+      });
+
       test("a heading focused by a view change shows no ring", async () => {
         for (const signedIn of [false, true]) {
           const page = await open({ width, scheme, signedIn });

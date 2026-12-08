@@ -86,10 +86,9 @@ h1:focus {
   color: var(--muted);
 }
 
+/* Padding on an inline box widens the touch target without stretching its line. */
 .link {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--target);
+  padding-block: calc((var(--target) - 1em) / 2);
   color: var(--accent);
 }
 
