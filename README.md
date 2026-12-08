@@ -96,13 +96,14 @@ Managed login accepts a logo only with explicit settings, so it keeps Cognito's 
 
 `web/suite.css` is the stylesheet every app in the suite shares, and the `suite_css` output returns it as a string. It is self-contained: its first line is `/* suite-kit 1 */`, the scale tokens sit under `:root, :host`, and it uses only `max-width` and `min-width` media queries and no CSS nesting, so a LESS build or a shadow root accepts it unchanged. A consumer checks the first line before it embeds the file. The version line changes only with a change to the contract below.
 
-The kit reads colours and fonts from the host: `--bg`, `--surface`, `--text`, `--muted`, `--border`, `--accent`, `--on-accent`, `--focus`, `--danger` and `--font-display`. It declares the scale: `--space-1` to `--space-5`, `--text-sm` to `--text-xl`, `--text-control`, `--radius`, `--mark`, `--bar`, `--target`, `--control`, `--sidebar`, `--menu-width`, `--gate-width`, and the focus ring as `--ring` and `--ring-offset`. Its rules match only the classes below, except that a gate page's `main` becomes a column that centers the card.
+The kit reads colours and fonts from the host: `--bg`, `--surface`, `--text`, `--muted`, `--border`, `--accent`, `--on-accent`, `--focus`, `--danger` and `--font-display`. It declares the scale: `--space-1` to `--space-5`, `--text-sm` to `--text-xl`, `--text-control`, `--radius`, `--mark`, `--bar`, `--target`, `--control`, `--sidebar`, `--menu-width`, `--gate-width`, `--gate-wide`, the focus ring as `--ring` and `--ring-offset`, and the sidebar row colours `--nav-hover`, `--nav-current` and `--nav-current-text`. Its rules match only the classes below, except that a gate page's `main` becomes a column that centers the card.
 
 Markup contract:
 
 - `.suite-bar` is `calc(var(--bar) + 1px)` tall, border included, with `--space-3` inline padding. Its children, in order: `.suite-home` (a `.suite-mark` image and a `.suite-name` wordmark), a switcher menu whose trigger is `.suite-switch` and names the current app, `.suite-slot` for the app's own navigation (`.navlink` links), and an account menu whose trigger is `.suite-avatar`, a square holding the first two characters of the handle. The wordmark is hidden from sight below 24rem, and below 30rem when the switcher sits in a `nav` that is not `hidden`.
 - A menu is `.menu` holding a trigger and a `.menu-list` of `.menu-item` rows. A `.menu-identity` row, which is not interactive, comes first in the account menu, and Sign out comes last.
-- A gate page (signed out, Home, not found, error) has a bar with the home link only, and a `.gate` card: optional `.gate-art`, then `.gate-body` and `.gate-note`.
+- A gate page (signed out, Home, not found, error) has a bar with the home link only, and a `.gate` card: optional `.gate-art`, then `.gate-body` and `.gate-note`. From 60rem a card with art is `--gate-wide` wide, with the art beside the body. A `.gate-footer`, after the card and outside it, holds quiet links; the two center as one.
+- A sidebar row is drawn by each app's own markup: transparent, `--text`, weight 400, with a `--muted` icon; `min-height: var(--target)`, `--space-2` inline padding and gap, `--radius` corners and `--text-control` type; rows `--space-1` apart, with no card or shadow. Hover is `--nav-hover`. The current row is `--nav-current` with `--nav-current-text` at weight 600. A list of checkboxes takes the box and the hover only.
 - `.button` and `.button.primary` are the buttons.
 
 ## MTA-STS
@@ -201,7 +202,7 @@ The last test renders the page in Chromium at 393 and 1280 pixels, light and dar
 | mta\_sts\_mode | MTA-STS policy mode: testing reports failures without blocking delivery, enforce makes senders refuse unencrypted delivery. | `string` | `"testing"` | no |
 | oidc\_clients | Confidential OIDC clients for apps that sign people in with this pool, keyed by client name. Each app reads its secret from Cognito, so none appears here. | ```map(object({ callback_urls = list(string) logout_urls = optional(list(string), []) }))``` | `{}` | no |
 | people | Backend that creates and manages people from the portal or the AWS CLI; null builds none of it. | ```object({ migadu_username = string reserved_handles = optional(list(string), []) })``` | `null` | no |
-| status\_url | Link to a status page on the sign-in and Home cards, an https:// URL; null shows none. | `string` | `null` | no |
+| status\_url | Link to a status page below the sign-in and Home cards, an https:// URL; null shows none. | `string` | `null` | no |
 | suite\_name | Name of the suite, shown as the page header's wordmark, in the sign-in heading and at the end of every page title. | `string` | `"Portal"` | no |
 | theme\_css | CSS loaded after the portal's stylesheet, which overrides its design tokens (custom properties on :root); null leaves the defaults. | `string` | `null` | no |
 

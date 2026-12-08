@@ -37,9 +37,6 @@
         <p class="lede">Use your passkey, or your username and password.</p>
         <button type="button" id="sign-in" class="button primary">Sign in</button>
         <p class="gate-note">First time? Use the password from your invitation email.</p>
-        %{ if status_url != null ~}
-        <p class="gate-note"><a class="status-link" href="${status_url}">Service status</a></p>
-        %{ endif ~}
       </div>
     </section>
 
@@ -50,11 +47,12 @@
         <ul class="tiles" id="tiles"></ul>
         <p class="lede" id="no-apps" hidden>No apps are set up yet.</p>
         <p class="gate-note"><a data-passkey class="link" href="#">Add a passkey</a> to sign in without a password.</p>
-        %{ if status_url != null ~}
-        <p class="gate-note"><a class="status-link" href="${status_url}">Service status</a></p>
-        %{ endif ~}
       </div>
     </section>
+
+    %{ if status_url != null ~}
+    <p class="gate-footer"><a class="status-link" href="${status_url}">Service status</a></p>
+    %{ endif ~}
 
     <section id="account" data-view hidden>
       <h1 tabindex="-1">Account</h1>

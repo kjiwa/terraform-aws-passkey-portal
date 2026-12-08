@@ -744,7 +744,7 @@ run "without_a_status_url_no_card_links_to_one" {
   }
 }
 
-run "an_https_status_url_is_linked_from_both_cards" {
+run "an_https_status_url_is_linked_below_the_cards" {
   command = plan
   providers = {
     aws           = aws
@@ -755,8 +755,8 @@ run "an_https_status_url_is_linked_from_both_cards" {
   }
 
   assert {
-    condition     = length(split("<p class=\"gate-note\"><a class=\"status-link\" href=\"https://status.example.net/?a=1&amp;b=&quot;2&quot;\">Service status</a></p>", aws_s3_object.site["index.html"].content)) == 3
-    error_message = "The sign-in and Home cards each link to the status page, with the URL escaped."
+    condition     = length(split("<p class=\"gate-footer\"><a class=\"status-link\" href=\"https://status.example.net/?a=1&amp;b=&quot;2&quot;\">Service status</a></p>", aws_s3_object.site["index.html"].content)) == 2
+    error_message = "One footer links to the status page, with the URL escaped."
   }
 }
 

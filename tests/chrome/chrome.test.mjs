@@ -88,7 +88,7 @@ test("without a status URL neither card links to a status page", async () => {
   try {
     for (const signedIn of [false, true]) {
       const page = await open({ width: 393, scheme: "light", signedIn, origin: unset.url });
-      assert.equal(await page.locator("a.status-link").count(), 0);
+      assert.equal(await page.locator("a.status-link, .gate-footer").count(), 0);
       assert.doesNotMatch(await page.locator("main").innerHTML(), /status_url|%\{|Service status/);
     }
   } finally {
@@ -126,10 +126,11 @@ for (const width of WIDTHS) {
     describe(`${width}px ${scheme}`, () => {
       test("the kit declares its scale", async () => {
         const page = await open({ width, scheme, signedIn: true });
-        for (const name of ["--space-3", "--text-md", "--text-sm", "--radius", "--mark", "--bar", "--target", "--menu-width", "--gate-width", "--sidebar", "--control", "--text-control"]) {
+        for (const name of ["--space-3", "--text-md", "--text-sm", "--radius", "--mark", "--bar", "--target", "--menu-width", "--gate-width", "--sidebar", "--control", "--text-control", "--gate-wide", "--nav-hover", "--nav-current", "--nav-current-text"]) {
           assert.notEqual(await token(page, name), "", `${name} is declared`);
         }
         assert.equal(await token(page, "--sidebar"), "16rem");
+        assert.equal(await token(page, "--gate-wide"), "56rem");
         assert.equal(await token(page, "--control"), "2rem");
         assert.equal(await token(page, "--text-control"), await token(page, "--text-sm"));
       });
@@ -212,16 +213,66 @@ for (const width of WIDTHS) {
         assert.ok((await wordmark(false)) > 1, "shown while the bar has no switcher");
       });
 
-      test("the sign-in and Home cards link to the status page", async () => {
+      test("one footer link to the status page sits below the sign-in and Home cards", async () => {
         for (const [signedIn, card] of [[false, "#signed-out"], [true, "#home"]]) {
           const page = await open({ width, scheme, signedIn });
-          const link = page.locator(`${card} .gate-note a.status-link`);
-          assert.equal(await link.count(), 1, `${card} has one status link`);
+          assert.equal(await page.locator("a.status-link").count(), 1, `${card} has one status link`);
+          const link = page.locator(".gate-footer a.status-link");
           assert.equal(await link.getAttribute("href"), STATUS_URL);
           assert.equal(await link.innerText(), "Service status");
+          assert.equal(await page.locator(".gate a.status-link").count(), 0, "the link is outside the card");
+          const box = await rect(page, card);
+          const footer = await rect(page, ".gate-footer");
+          near(footer.y - box.y - box.height, await px(page, "var(--space-3)"), "footer sits below the card");
+          near(footer.x + footer.width / 2, box.x + box.width / 2, "footer is centered under the card");
           assert.ok((await link.boundingBox()).height >= (await px(page, "var(--target)")) - TOLERANCE, "link height");
-          await assertToken(page, "color", `${card} a.status-link`, "var(--accent)");
+          await assertToken(page, "color", ".gate-footer a.status-link", "var(--muted)");
+          await assertToken(page, "fontSize", ".gate-footer a.status-link", "var(--text-sm)");
         }
+      });
+
+      test("the status footer shows on no other view", async () => {
+        for (const view of ["account", "people", "nope"]) {
+          const ready = view === "nope" ? "#not-found:visible" : `#${view}:visible`;
+          const page = await open({ width, scheme, signedIn: true, path: `/#/${view}`, ready });
+          assert.equal(await page.locator(".gate-footer:visible").count(), 0, `${view} has no footer`);
+        }
+      });
+
+      test("a gate view without art stays a narrow centered card", async () => {
+        const page = await open({ width, scheme, signedIn: true, path: "/#/nope", ready: "#not-found:visible" });
+        const card = await rect(page, "#not-found");
+        const frame = await rect(page, "main");
+        near(card.width, Math.min(await px(page, "var(--gate-width)"), width - 2 * (await px(page, "var(--space-3)"))), "card width");
+        near(card.y - frame.y, frame.y + frame.height - card.y - card.height, "card is centered");
+      });
+
+      test("the cards with art split from 60rem and stack below it", async () => {
+        for (const [signedIn, card] of [[false, "#signed-out"], [true, "#home"]]) {
+          const page = await open({ width, scheme, signedIn });
+          const art = await rect(page, `${card} .gate-art`);
+          const body = await rect(page, `${card} .gate-body`);
+          if (width < 960) {
+            near(body.y, art.y + art.height, `${card} body is below the art`);
+            near(body.x, art.x, `${card} body and art share an edge`);
+          } else {
+            near((await rect(page, card)).width, await px(page, "var(--gate-wide)"), `${card} width`);
+            near(body.x - art.x - art.width, await px(page, "var(--space-5)"), `${card} body is beside the art`);
+            near(body.width, art.width, `${card} columns are equal`);
+            near(body.y + body.height / 2, art.y + art.height / 2, `${card} columns are centered on each other`);
+            await assertToken(page, "borderBottomLeftRadius", `${card} .gate-art`, "var(--radius)");
+          }
+        }
+      });
+
+      test("the passkey note reads as one paragraph", async () => {
+        const page = await open({ width, scheme, signedIn: true });
+        const note = "#home .gate-note:has([data-passkey])";
+        const lineHeight = parseFloat(await page.locator(note).evaluate((el) => getComputedStyle(el).lineHeight));
+        const { height } = await rect(page, note);
+        near(height, Math.round(height / lineHeight) * lineHeight, "the link adds no height to its line");
+        const link = await rect(page, `${note} .link`);
+        assert.ok(link.height >= (await px(page, "var(--target)")) - TOLERANCE, "link height");
       });
 
       test("a heading focused by a view change shows no ring", async () => {
@@ -242,7 +293,7 @@ for (const width of WIDTHS) {
         near((await rect(gate, ".suite-bar")).height, await px(gate, "calc(var(--bar) + 1px)"), "bar height");
       });
 
-      test("Home is the sign-in card with the tiles below the art", async () => {
+      test("Home is the sign-in card with the tiles in place of the button", async () => {
         const out = await open({ width, scheme, signedIn: false });
         const signIn = { card: await rect(out, ".gate:not([hidden])"), art: await rect(out, ".gate:not([hidden]) .gate-art") };
         const home = await open({ width, scheme, signedIn: true });
@@ -253,9 +304,13 @@ for (const width of WIDTHS) {
         near(card.x, signIn.card.x, "card left edge");
         near(art.width, signIn.art.width, "art width");
         near(art.height, signIn.art.height, "art height");
-        near(art.y - card.y, signIn.art.y - signIn.card.y, "art offset in the card");
+        // Side by side, the art is centered on a body whose height differs between the two.
+        if (width < 960) {
+          near(art.y - card.y, signIn.art.y - signIn.card.y, "art offset in the card");
+        }
         const frame = await rect(out, "main");
-        near(signIn.card.y - frame.y, frame.y + frame.height - signIn.card.y - signIn.card.height, "sign-in card is centered");
+        const footer = await rect(out, ".gate-footer");
+        near(signIn.card.y - frame.y, frame.y + frame.height - footer.y - footer.height, "sign-in card and footer are centered");
         assert.equal(await home.locator("#home .gate-art").getAttribute("alt"), "");
         assert.match(await home.locator("#home h1").innerText(), /^Welcome, kai$/);
         assert.equal(await home.locator("#home-account").count(), 0, "the email line is gone");

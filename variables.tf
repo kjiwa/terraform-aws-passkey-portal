@@ -20,7 +20,7 @@ variable "suite_name" {
 }
 
 variable "status_url" {
-  description = "Link to a status page on the sign-in and Home cards, an https:// URL; null shows none."
+  description = "Link to a status page below the sign-in and Home cards, an https:// URL; null shows none."
   type        = string
   default     = null
 

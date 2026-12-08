@@ -2,6 +2,17 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.12.0] - 2026-12-08
+
+### Added
+
+- Kit: `.gate-footer` for links below a gate card, and `--gate-wide`, `--nav-hover`, `--nav-current` and `--nav-current-text`, with a sidebar row contract that each app applies to its own rows.
+
+### Changed
+
+- From 60rem the sign-in and Home cards put the art beside the body. A gate card without art is unchanged.
+- The "Service status" link moves from inside the sign-in and Home cards to a footer below them.
+
 ## [0.11.0] - 2026-12-07
 
 ### Added
