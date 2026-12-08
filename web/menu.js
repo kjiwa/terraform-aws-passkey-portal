@@ -24,7 +24,17 @@ function step(list, from, direction) {
   items[(items.indexOf(from) + direction + items.length) % items.length].focus();
 }
 
+function identityRow({ name, detail }) {
+  return el("li", { class: "menu-identity" },
+    el("span", { class: "menu-identity-name" }, name),
+    detail && el("span", { class: "menu-identity-detail" }, detail),
+  );
+}
+
 function menuItem(item, trigger, onSelect) {
+  if (item.identity) {
+    return identityRow(item.identity);
+  }
   const node = item.href
     ? el("a", { class: "menu-item", href: item.href, rel: item.rel, "aria-current": item.current === true ? "page" : item.current || null }, item.label)
     : el("button", { type: "button", class: "menu-item", "data-key": item.key }, item.label);
@@ -39,11 +49,12 @@ function menuItem(item, trigger, onSelect) {
 }
 
 // A disclosure: the trigger reveals a list of links and buttons, Escape closes
-// it and returns focus to the trigger.
-export function createMenu({ id, label, text = "Actions", items, onSelect }) {
+// it and returns focus to the trigger. An identity item is a row that names who
+// is signed in and takes no focus.
+export function createMenu({ id, label, text = "Actions", triggerClass = "button", items, onSelect }) {
   const trigger = el("button", {
     type: "button",
-    class: "button menu-trigger",
+    class: `${triggerClass} menu-trigger`,
     "aria-expanded": "false",
     "aria-controls": id,
     "aria-label": label,

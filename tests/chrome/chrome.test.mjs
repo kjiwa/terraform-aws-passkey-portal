@@ -1,0 +1,216 @@
+// Renders the portal and asserts that named elements equal the suite kit's
+// tokens, read from the rendered page, so the kit and the page cannot drift.
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+import { chromium } from "playwright";
+import { fakeSession, serve } from "./serve.mjs";
+
+const WIDTHS = [393, 1280];
+const SCHEMES = ["light", "dark"];
+const TOLERANCE = 0.51;
+
+let server;
+let browser;
+
+before(async () => {
+  server = await serve();
+  browser = await chromium.launch();
+});
+
+after(async () => {
+  await browser?.close();
+  server?.close();
+});
+
+async function open({ width, scheme, signedIn, path = "/", ready }) {
+  const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme });
+  if (signedIn) {
+    await context.addInitScript(fakeSession());
+  }
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  await page.goto(`${server.url}${path}`);
+  await page.waitForSelector(ready ?? (signedIn ? ".tile" : "#sign-in:visible"));
+  return page;
+}
+
+// Resolves a kit expression, such as "calc(var(--bar) + 1px)", to pixels in the page.
+const px = (page, expression) =>
+  page.evaluate((value) => {
+    const probe = document.createElement("div");
+    probe.style.cssText = `position:absolute;visibility:hidden;width:${value}`;
+    document.body.append(probe);
+    const width = probe.getBoundingClientRect().width;
+    probe.remove();
+    return width;
+  }, expression);
+
+const token = (page, name) => page.evaluate((key) => getComputedStyle(document.documentElement).getPropertyValue(key).trim(), name);
+
+// The computed value of a property when it is set to a token, for comparison with an element's.
+const resolved = (page, property, expression) =>
+  page.evaluate(([name, value]) => {
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:absolute;visibility:hidden";
+    probe.style[name] = value;
+    document.body.append(probe);
+    const result = getComputedStyle(probe)[name];
+    probe.remove();
+    return result;
+  }, [property, expression]);
+
+const rect = (page, selector) =>
+  page.locator(selector).first().evaluate((node) => {
+    const { x, y, width, height } = node.getBoundingClientRect();
+    return { x, y, width, height };
+  });
+
+const style = (page, selector, property) => page.locator(selector).first().evaluate((node, name) => getComputedStyle(node)[name], property);
+
+function near(actual, expected, message) {
+  assert.ok(Math.abs(actual - expected) <= TOLERANCE, `${message}: ${actual} is not ${expected}`);
+}
+
+async function assertToken(page, property, selector, expression) {
+  assert.equal(await style(page, selector, property), await resolved(page, property, expression), `${selector} ${property} is ${expression}`);
+}
+
+test("the kit file is self-contained and portable", async () => {
+  const css = await (await fetch(`${server.url}/suite.css`)).text();
+  assert.equal(css.split("\n")[0], "/* suite-kit 1 */");
+  assert.match(css, /:root,\s*:host\s*{/);
+  assert.doesNotMatch(css, /@media[^{]*[<>]/, "media queries use max-width and min-width");
+  assert.doesNotMatch(css, /\bmin\(|\bmax\(|\bclamp\(/, "no math functions a LESS build would evaluate");
+  assert.doesNotMatch(css, /^\s+&|[^\w-]&\s*[.:\[]/m, "no nesting");
+  assert.doesNotMatch(css, /\.suite-links/, "the inline link list is gone");
+});
+
+for (const width of WIDTHS) {
+  for (const scheme of SCHEMES) {
+    describe(`${width}px ${scheme}`, () => {
+      test("the kit declares its scale", async () => {
+        const page = await open({ width, scheme, signedIn: true });
+        for (const name of ["--space-3", "--text-md", "--text-sm", "--radius", "--mark", "--bar", "--target", "--menu-width", "--gate-width", "--sidebar", "--control", "--text-control"]) {
+          assert.notEqual(await token(page, name), "", `${name} is declared`);
+        }
+        assert.equal(await token(page, "--sidebar"), "16rem");
+        assert.equal(await token(page, "--control"), "2rem");
+        assert.equal(await token(page, "--text-control"), await token(page, "--text-sm"));
+      });
+
+      test("the bar matches the kit", async () => {
+        const page = await open({ width, scheme, signedIn: true });
+        near((await rect(page, ".suite-bar")).height, await px(page, "calc(var(--bar) + 1px)"), "bar height includes its border");
+        assert.equal(await style(page, ".suite-bar", "borderBottomWidth"), "1px");
+        for (const side of ["paddingLeft", "paddingRight"]) {
+          near(parseFloat(await style(page, ".suite-bar", side)), await px(page, "var(--space-3)"), `bar ${side}`);
+        }
+        const mark = await rect(page, ".suite-mark");
+        near(mark.width, await px(page, "var(--mark)"), "mark width");
+        near(mark.height, await px(page, "var(--mark)"), "mark height");
+        await assertToken(page, "fontSize", ".suite-name", "var(--text-md)");
+        assert.equal(await style(page, ".suite-name", "fontWeight"), "700");
+        await assertToken(page, "backgroundColor", ".suite-bar", "var(--surface)");
+        await assertToken(page, "backgroundColor", "body", "var(--bg)");
+      });
+
+      test("the switcher is one button that names the current app", async () => {
+        const page = await open({ width, scheme, signedIn: true });
+        const button = ".suite-switch";
+        assert.equal((await page.locator(button).innerText()).trim(), "Home");
+        await assertToken(page, "minHeight", button, "var(--target)");
+        near((await rect(page, button)).height, await px(page, "var(--target)"), "switcher height");
+        assert.equal(await page.locator(".suite-links").count(), 0);
+        await page.locator(button).click();
+        const list = "#switcher-menu";
+        near((await rect(page, list)).width, await px(page, "var(--menu-width)"), "switcher panel width");
+        assert.equal(await page.locator(`${list} .menu-item[aria-current="page"]`).innerText(), "Home");
+        assert.equal(await page.locator(`${list} .menu-item`).count(), 6);
+      });
+
+      test("the account button is initials and its panel opens with the identity", async () => {
+        const page = await open({ width, scheme, signedIn: true });
+        const button = ".suite-avatar";
+        assert.equal((await page.locator(button).innerText()).trim().toUpperCase(), "KA");
+        assert.equal(await page.locator(button).getAttribute("aria-label"), "Account menu for kai");
+        const box = await rect(page, button);
+        near(box.width, await px(page, "var(--target)"), "avatar width");
+        near(box.height, await px(page, "var(--target)"), "avatar height");
+        assert.equal(await style(page, button, "borderTopWidth"), "1px");
+        await assertToken(page, "borderTopLeftRadius", button, "var(--radius)");
+        await page.locator(button).click();
+        const list = "#account-menu";
+        near((await rect(page, list)).width, await px(page, "var(--menu-width)"), "account panel width");
+        await assertToken(page, "borderTopLeftRadius", list, "var(--radius)");
+        assert.equal(await style(page, list, "boxShadow"), "none");
+        const rows = page.locator(`${list} > li`);
+        assert.equal(await rows.first().locator("a, button").count(), 0, "the identity row is not interactive");
+        assert.match(await rows.first().innerText(), /kai/);
+        assert.equal((await rows.last().innerText()).trim(), "Sign out");
+        for (const item of await page.locator(`${list} .menu-item`).all()) {
+          assert.ok((await item.boundingBox()).height >= (await px(page, "var(--target)")) - TOLERANCE, "item height");
+          assert.equal(await item.evaluate((node) => getComputedStyle(node).minHeight), await resolved(page, "minHeight", "var(--target)"));
+        }
+      });
+
+      test("a long suite name gives way to the bar's buttons", async () => {
+        const page = await open({ width, scheme, signedIn: true });
+        await page.locator(".suite-name").evaluate((node) => { node.textContent = "A suite name at the forty character limit"; });
+        const bar = await rect(page, ".suite-bar");
+        const avatar = await rect(page, ".suite-avatar");
+        near(avatar.width, await px(page, "var(--target)"), "avatar width");
+        near(bar.x + bar.width - avatar.x - avatar.width, await px(page, "var(--space-3)"), "avatar inset");
+        assert.ok(await page.locator(".suite-switch .menu-text").evaluate((node) => node.scrollWidth <= node.clientWidth), "switcher label is whole");
+        assert.ok(await page.locator(".suite-bar").evaluate((node) => node.scrollWidth <= node.clientWidth), "bar does not overflow");
+      });
+
+      test("the primary button follows the kit", async () => {
+        const page = await open({ width, scheme, signedIn: false });
+        await assertToken(page, "borderTopLeftRadius", "#sign-in", "var(--radius)");
+        await assertToken(page, "fontSize", "#sign-in", "var(--text-control)");
+      });
+
+      test("the signed-out bar is the home link only", async () => {
+        const page = await open({ width, scheme, signedIn: false });
+        assert.equal(await page.locator(".suite-bar button:visible").count(), 0);
+        near((await rect(page, ".suite-bar")).height, await px(page, "calc(var(--bar) + 1px)"), "bar height");
+      });
+
+      test("the 404 page is a gate page", async () => {
+        const gate = await open({ width, scheme, signedIn: false, path: "/404.html", ready: ".gate" });
+        assert.equal(await gate.locator(".suite-bar button, .suite-bar nav").count(), 0);
+        near((await rect(gate, ".suite-bar")).height, await px(gate, "calc(var(--bar) + 1px)"), "bar height");
+      });
+
+      test("Home is the sign-in card with the tiles below the art", async () => {
+        const out = await open({ width, scheme, signedIn: false });
+        const signIn = { card: await rect(out, ".gate:not([hidden])"), art: await rect(out, ".gate:not([hidden]) .gate-art") };
+        const home = await open({ width, scheme, signedIn: true });
+        const card = await rect(home, "#home");
+        const art = await rect(home, "#home .gate-art");
+        assert.equal(await home.locator("#home").evaluate((node) => node.classList.contains("gate")), true);
+        near(card.width, signIn.card.width, "card width");
+        near(card.x, signIn.card.x, "card left edge");
+        near(art.width, signIn.art.width, "art width");
+        near(art.height, signIn.art.height, "art height");
+        near(art.y - card.y, signIn.art.y - signIn.card.y, "art offset in the card");
+        const frame = await rect(out, "main");
+        near(signIn.card.y - frame.y, frame.y + frame.height - signIn.card.y - signIn.card.height, "sign-in card is centered");
+        assert.equal(await home.locator("#home .gate-art").getAttribute("alt"), "");
+        assert.match(await home.locator("#home h1").innerText(), /^Welcome, kai$/);
+        assert.equal(await home.locator("#home-account").count(), 0, "the email line is gone");
+        assert.equal(await home.locator("#home .gate-note").count(), 1);
+        const tiles = await home.locator("#home .tile").all();
+        assert.equal(tiles.length, 5);
+        const columns = new Set();
+        for (const tile of tiles) {
+          const box = await tile.boundingBox();
+          columns.add(Math.round(box.x));
+          assert.ok(box.x >= card.x - TOLERANCE && box.x + box.width <= card.x + card.width + TOLERANCE, "tile inside the card");
+          assert.ok(await tile.evaluate((node) => node.scrollWidth <= node.clientWidth), "tile text wraps");
+        }
+        assert.equal(columns.size, 1, "tiles sit in one column");
+      });
+    });
+  }
+}

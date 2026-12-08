@@ -42,3 +42,8 @@ output "mail_parameter_prefix" {
   description = "SSM path prefix under which each person's generated mail password is stored, or null without the people input."
   value       = var.people == null ? null : local.mail_parameter_prefix
 }
+
+output "suite_css" {
+  description = "The suite kit stylesheet served at /suite.css, for apps in the suite to embed so their bar and controls match this portal. Its first line names the kit version."
+  value       = file("${path.module}/web/suite.css")
+}

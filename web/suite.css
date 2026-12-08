@@ -1,10 +1,51 @@
-/* Buttons, menus, the suite bar and the gate card. Tokens are declared in style.css. */
+/* suite-kit 1 */
+/* The suite's shared scale, buttons, menus, bar and gate card. Colours and fonts
+   come from the host page: --bg, --surface, --text, --muted, --border, --accent,
+   --on-accent, --focus, --danger, --font-display. */
 
-a:focus-visible,
-button:focus-visible,
-input:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
+:root,
+:host {
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 1rem;
+  --space-4: 1.5rem;
+  --space-5: 2.5rem;
+
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5rem;
+  --text-control: var(--text-sm);
+
+  --radius: 0.5rem;
+  --mark: 1.75rem;
+  --bar: 3.5rem;
+  --target: 2.75rem;
+  --control: 2rem;
+  --sidebar: 16rem;
+  --menu-width: 13rem;
+  --gate-width: 26rem;
+
+  --ring: 3px solid var(--focus);
+  --ring-offset: 2px;
+}
+
+.button,
+.suite-bar,
+.suite-bar *,
+.menu,
+.menu *,
+.gate,
+.gate * {
+  box-sizing: border-box;
+}
+
+.button:focus-visible,
+.suite-bar :focus-visible,
+.menu :focus-visible,
+.gate :focus-visible {
+  outline: var(--ring);
+  outline-offset: var(--ring-offset);
 }
 
 /* Buttons */
@@ -21,6 +62,7 @@ input:focus-visible {
   background: var(--surface);
   color: var(--text);
   font: inherit;
+  font-size: var(--text-control);
   text-decoration: none;
   cursor: pointer;
 }
@@ -69,17 +111,38 @@ input:focus-visible {
   list-style: none;
 }
 
+.menu-identity {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: var(--target);
+  margin-bottom: var(--space-1);
+  padding: 0 var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.menu-identity-name {
+  font-size: var(--text-control);
+  font-weight: 700;
+}
+
+.menu-identity-detail {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
 .menu-item {
   display: flex;
   align-items: center;
   width: 100%;
   min-height: var(--target);
-  padding: 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
   border: 0;
   border-radius: var(--radius);
   background: none;
   color: var(--text);
   font: inherit;
+  font-size: var(--text-control);
   text-align: left;
   text-decoration: none;
   overflow-wrap: anywhere;
@@ -100,7 +163,7 @@ input:focus-visible {
   color: var(--danger);
 }
 
-/* Suite bar: wordmark, app switcher, account menu. */
+/* Suite bar: home link, app switcher, the app's own slot, account button. */
 
 .suite-bar {
   position: relative;
@@ -108,7 +171,7 @@ input:focus-visible {
   flex: none;
   align-items: center;
   gap: var(--space-2);
-  height: var(--bar);
+  height: calc(var(--bar) + 1px);
   padding: 0 var(--space-3);
   border-bottom: 1px solid var(--border);
   background: var(--surface);
@@ -140,33 +203,60 @@ input:focus-visible {
   white-space: nowrap;
 }
 
-.suite-switcher {
+.suite-slot {
+  display: flex;
+  flex: 1;
+  align-items: center;
   min-width: 0;
 }
 
-.suite-account {
-  display: flex;
-  justify-content: flex-end;
-  min-width: 5rem;
-  margin-left: auto;
+/* Only the wordmark gives way when the bar is short of room. */
+.suite-bar nav {
+  flex: none;
 }
 
-.suite-links {
-  display: flex;
-  gap: var(--space-3);
-  margin: 0 0 0 var(--space-3);
+.suite-switch,
+.suite-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--target);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-control);
+  cursor: pointer;
+}
+
+.suite-switch {
+  max-width: 100%;
+  padding: 0 var(--space-3);
+}
+
+.suite-switch::after {
+  content: "";
+  flex: none;
+  margin: 0.3em 0 0 var(--space-2);
+  border: 0.3em solid transparent;
+  border-top-color: currentColor;
+}
+
+.suite-avatar {
+  width: var(--target);
   padding: 0;
-  list-style: none;
+  font-weight: 700;
+  text-transform: uppercase;
 }
 
-.suite-links li {
-  display: flex;
-  min-width: var(--target);
+.suite-switch:hover,
+.suite-avatar:hover {
+  background: var(--bg);
 }
 
 .navlink {
   display: inline-flex;
-  flex: 1;
   align-items: center;
   justify-content: center;
   min-width: 0;
@@ -174,6 +264,7 @@ input:focus-visible {
   padding: 0 var(--space-1);
   border-bottom: 3px solid transparent;
   color: var(--text);
+  font-size: var(--text-md);
   text-decoration: none;
 }
 
@@ -203,40 +294,21 @@ input:focus-visible {
   right: var(--space-3);
 }
 
-.suite-bar .suite-switcher .menu-list {
+.suite-bar .suite-switch + .menu-list {
   right: auto;
   left: var(--space-3);
 }
 
-.suite-bar .menu-trigger::after {
-  content: "";
-  flex: none;
-  margin: 0.3em 0 0 var(--space-2);
-  border: 0.3em solid transparent;
-  border-top-color: currentColor;
-}
-
-.suite-switcher .menu {
-  display: none;
-}
-
-/* Folded, the switcher keeps its label; the wordmark and the handle truncate. */
-@media (width < 40rem) {
-  .suite-switcher {
-    flex: none;
-  }
-
-  .suite-links {
-    display: none;
-  }
-
-  .suite-switcher .menu {
-    display: block;
+/* With room to spare, the switcher's menu drops below its own button: auto is the
+   list's place in the flow, so the bar stays its containing block. */
+@media (min-width: 40rem) {
+  .suite-bar .suite-switch + .menu-list {
+    left: auto;
   }
 }
 
 /* Hidden from sight only: the link keeps its name. */
-@media (width < 24rem) {
+@media (max-width: 23.999rem) {
   .suite-name {
     position: absolute;
     width: 1px;
@@ -245,7 +317,7 @@ input:focus-visible {
   }
 }
 
-/* Gate card: sign-in, not found and errors, centered below the bar. */
+/* Gate card: sign-in, Home, not found and errors, centered below the bar. */
 
 main:has(> .gate:not([hidden])) {
   display: flex;
@@ -255,11 +327,13 @@ main:has(> .gate:not([hidden])) {
 
 main:has(> .gate:not([hidden])) > .notice {
   align-self: center;
-  width: min(100%, var(--gate-width));
+  width: 100%;
+  max-width: var(--gate-width);
 }
 
 .gate {
-  width: min(100%, var(--gate-width));
+  width: 100%;
+  max-width: var(--gate-width);
   margin: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -270,7 +344,7 @@ main:has(> .gate:not([hidden])) > .notice {
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: var(--hero-aspect);
+  aspect-ratio: var(--hero-aspect, 2 / 1);
   border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
   object-fit: contain;
 }

@@ -123,6 +123,23 @@ run "serves_every_page_file_with_its_content_type" {
   }
 }
 
+run "suite_kit_is_an_output_that_starts_with_its_version_line" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = startswith(output.suite_css, "/* suite-kit 1 */\n")
+    error_message = "suite_css opens with the kit version line, which other apps validate before embedding it."
+  }
+  assert {
+    condition     = output.suite_css == file("web/suite.css")
+    error_message = "suite_css is the file served at /suite.css."
+  }
+}
+
 run "brand_defaults_are_generic_and_cognito_keeps_its_own_style" {
   command = plan
   providers = {
