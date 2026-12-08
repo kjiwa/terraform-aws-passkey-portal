@@ -106,6 +106,21 @@ test("the kit file is self-contained and portable", async () => {
   assert.doesNotMatch(css, /\.suite-links/, "the inline link list is gone");
 });
 
+// 480px is the narrowest width that shows the wordmark beside the switcher.
+for (const width of [480, 1280]) {
+  test(`a long suite name gives way to the bar's buttons at ${width}`, async () => {
+    const page = await open({ width, scheme: "light", signedIn: true });
+    await page.locator(".suite-name").evaluate((node) => { node.textContent = "A suite name at the forty character limit"; });
+    assert.ok((await rect(page, ".suite-name")).width > 1, "wordmark shows");
+    const bar = await rect(page, ".suite-bar");
+    const avatar = await rect(page, ".suite-avatar");
+    near(avatar.width, await px(page, "var(--target)"), "avatar width");
+    near(bar.x + bar.width - avatar.x - avatar.width, await px(page, "var(--space-3)"), "avatar inset");
+    assert.ok(await page.locator(".suite-switch .menu-text").evaluate((node) => node.scrollWidth <= node.clientWidth), "switcher label is whole");
+    assert.ok(await page.locator(".suite-bar").evaluate((node) => node.scrollWidth <= node.clientWidth), "bar does not overflow");
+  });
+}
+
 for (const width of WIDTHS) {
   for (const scheme of SCHEMES) {
     describe(`${width}px ${scheme}`, () => {
@@ -172,17 +187,6 @@ for (const width of WIDTHS) {
           assert.ok((await item.boundingBox()).height >= (await px(page, "var(--target)")) - TOLERANCE, "item height");
           assert.equal(await item.evaluate((node) => getComputedStyle(node).minHeight), await resolved(page, "minHeight", "var(--target)"));
         }
-      });
-
-      test("a long suite name gives way to the bar's buttons", async () => {
-        const page = await open({ width, scheme, signedIn: true });
-        await page.locator(".suite-name").evaluate((node) => { node.textContent = "A suite name at the forty character limit"; });
-        const bar = await rect(page, ".suite-bar");
-        const avatar = await rect(page, ".suite-avatar");
-        near(avatar.width, await px(page, "var(--target)"), "avatar width");
-        near(bar.x + bar.width - avatar.x - avatar.width, await px(page, "var(--space-3)"), "avatar inset");
-        assert.ok(await page.locator(".suite-switch .menu-text").evaluate((node) => node.scrollWidth <= node.clientWidth), "switcher label is whole");
-        assert.ok(await page.locator(".suite-bar").evaluate((node) => node.scrollWidth <= node.clientWidth), "bar does not overflow");
       });
 
       test("the primary button follows the kit", async () => {

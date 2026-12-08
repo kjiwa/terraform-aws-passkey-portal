@@ -20,13 +20,13 @@ variable "suite_name" {
 }
 
 variable "status_url" {
-  description = "Link to a status page on the sign-in and Home cards, a path starting with / or an https:// URL; null shows none."
+  description = "Link to a status page on the sign-in and Home cards, an https:// URL; null shows none."
   type        = string
   default     = null
 
   validation {
-    condition     = var.status_url == null || can(regex("^(/($|[^/\\\\\\s])|https://[^/\\s])\\S*$", var.status_url))
-    error_message = "status_url must be a path starting with a single / or an https:// URL, so the link cannot be a script, plaintext or protocol-relative URL."
+    condition     = var.status_url == null || can(regex("^https://[^/\\s]\\S*$", var.status_url))
+    error_message = "status_url must be an https:// URL: a path would resolve on the portal's own host, which serves no status page."
   }
 }
 

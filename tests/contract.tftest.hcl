@@ -760,7 +760,7 @@ run "an_https_status_url_is_linked_from_both_cards" {
   }
 }
 
-run "a_path_status_url_is_accepted" {
+run "rejects_a_path_status_url" {
   command = plan
   providers = {
     aws           = aws
@@ -770,10 +770,7 @@ run "a_path_status_url_is_accepted" {
     status_url = "/_status/"
   }
 
-  assert {
-    condition     = strcontains(aws_s3_object.site["index.html"].content, "href=\"/_status/\"")
-    error_message = "A path is linked as given."
-  }
+  expect_failures = [var.status_url]
 }
 
 run "rejects_a_script_status_url" {

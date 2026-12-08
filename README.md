@@ -84,7 +84,7 @@ Later applies need no staging.
 
 ## Branding
 
-`suite_name` is the wordmark in the page header, the sign-in heading and the end of every page title. Signed in, the header switches between Home and each of `apps`, in key order, and the tiles show each app's `description`. `status_url` adds a "Service status" link to the sign-in and Home cards.
+`suite_name` is the wordmark in the page header, the sign-in heading and the end of every page title. Signed in, the header switches between Home and each of `apps`, in key order, and the tiles show each app's `description`.
 
 `fonts` takes a `family`, a `weight` and `woff2_base64` per file. The page serves them from `/fonts/` and declares them before `theme_css`, which puts a family to use through `--font-body` and `--font-display`.
 
@@ -201,7 +201,7 @@ The last test renders the page in Chromium at 393 and 1280 pixels, light and dar
 | mta\_sts\_mode | MTA-STS policy mode: testing reports failures without blocking delivery, enforce makes senders refuse unencrypted delivery. | `string` | `"testing"` | no |
 | oidc\_clients | Confidential OIDC clients for apps that sign people in with this pool, keyed by client name. Each app reads its secret from Cognito, so none appears here. | ```map(object({ callback_urls = list(string) logout_urls = optional(list(string), []) }))``` | `{}` | no |
 | people | Backend that creates and manages people from the portal or the AWS CLI; null builds none of it. | ```object({ migadu_username = string reserved_handles = optional(list(string), []) })``` | `null` | no |
-| status\_url | Link to a status page on the sign-in and Home cards, a path starting with / or an https:// URL; null shows none. | `string` | `null` | no |
+| status\_url | Link to a status page on the sign-in and Home cards, an https:// URL; null shows none. | `string` | `null` | no |
 | suite\_name | Name of the suite, shown as the page header's wordmark, in the sign-in heading and at the end of every page title. | `string` | `"Portal"` | no |
 | theme\_css | CSS loaded after the portal's stylesheet, which overrides its design tokens (custom properties on :root); null leaves the defaults. | `string` | `null` | no |
 
