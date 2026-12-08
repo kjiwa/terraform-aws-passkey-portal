@@ -2,6 +2,16 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.11.0] - 2026-12-07
+
+### Added
+
+- Input `status_url`: a "Service status" link on the sign-in and Home cards.
+
+### Changed
+
+- Below 30rem the kit hides the wordmark in a bar that shows a switcher, so the bar stays the same across the apps of a suite on a phone.
+
 ## [0.10.3] - 2026-12-07
 
 ### Fixed

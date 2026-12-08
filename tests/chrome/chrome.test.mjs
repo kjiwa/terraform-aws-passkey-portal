@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { chromium } from "playwright";
-import { fakeSession, serve } from "./serve.mjs";
+import { fakeSession, serve, STATUS_URL } from "./serve.mjs";
 
 const WIDTHS = [393, 1280];
 const SCHEMES = ["light", "dark"];
@@ -22,14 +22,14 @@ after(async () => {
   server?.close();
 });
 
-async function open({ width, scheme, signedIn, path = "/", ready }) {
+async function open({ width, scheme, signedIn, path = "/", ready, origin = server.url }) {
   const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme });
   if (signedIn) {
     await context.addInitScript(fakeSession());
   }
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
-  await page.goto(`${server.url}${path}`);
+  await page.goto(`${origin}${path}`);
   await page.waitForSelector(ready ?? (signedIn ? ".tile" : "#sign-in:visible"));
   return page;
 }
@@ -81,6 +81,19 @@ test("a narrow bar hides the wordmark only when a mark stands in for it", async 
   assert.equal(await width(), 1, "hidden beside the mark");
   await page.locator(".suite-mark").evaluate((node) => node.remove());
   assert.ok((await width()) > 1, "shown without a mark");
+});
+
+test("without a status URL neither card links to a status page", async () => {
+  const unset = await serve(0, { statusUrl: null });
+  try {
+    for (const signedIn of [false, true]) {
+      const page = await open({ width: 393, scheme: "light", signedIn, origin: unset.url });
+      assert.equal(await page.locator("a.status-link").count(), 0);
+      assert.doesNotMatch(await page.locator("main").innerHTML(), /status_url|%\{|Service status/);
+    }
+  } finally {
+    unset.close();
+  }
 });
 
 test("the kit file is self-contained and portable", async () => {
@@ -184,6 +197,29 @@ for (const width of WIDTHS) {
         near((await rect(page, ".suite-bar")).height, await px(page, "calc(var(--bar) + 1px)"), "bar height");
       });
 
+      test("the wordmark gives way to the switcher on a phone", async () => {
+        const wordmark = async (signedIn) => (await rect(await open({ width, scheme, signedIn }), ".suite-name")).width;
+        const signedInWidth = await wordmark(true);
+        if (width < 480) {
+          assert.equal(signedInWidth, 1, "hidden beside the switcher");
+        } else {
+          assert.ok(signedInWidth > 1, "shown with room to spare");
+        }
+        assert.ok((await wordmark(false)) > 1, "shown while the bar has no switcher");
+      });
+
+      test("the sign-in and Home cards link to the status page", async () => {
+        for (const [signedIn, card] of [[false, "#signed-out"], [true, "#home"]]) {
+          const page = await open({ width, scheme, signedIn });
+          const link = page.locator(`${card} .gate-note a.status-link`);
+          assert.equal(await link.count(), 1, `${card} has one status link`);
+          assert.equal(await link.getAttribute("href"), STATUS_URL);
+          assert.equal(await link.innerText(), "Service status");
+          assert.ok((await link.boundingBox()).height >= (await px(page, "var(--target)")) - TOLERANCE, "link height");
+          await assertToken(page, "color", `${card} a.status-link`, "var(--accent)");
+        }
+      });
+
       test("a heading focused by a view change shows no ring", async () => {
         for (const signedIn of [false, true]) {
           const page = await open({ width, scheme, signedIn });
@@ -219,7 +255,7 @@ for (const width of WIDTHS) {
         assert.equal(await home.locator("#home .gate-art").getAttribute("alt"), "");
         assert.match(await home.locator("#home h1").innerText(), /^Welcome, kai$/);
         assert.equal(await home.locator("#home-account").count(), 0, "the email line is gone");
-        assert.equal(await home.locator("#home .gate-note").count(), 1);
+        assert.equal(await home.locator("#home .gate-note:has([data-passkey])").count(), 1);
         const tiles = await home.locator("#home .tile").all();
         assert.equal(tiles.length, 5);
         const columns = new Set();

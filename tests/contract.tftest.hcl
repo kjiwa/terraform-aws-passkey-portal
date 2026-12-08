@@ -731,6 +731,77 @@ run "rejects_a_suite_name_that_could_break_the_markup" {
   expect_failures = [var.suite_name]
 }
 
+run "without_a_status_url_no_card_links_to_one" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = !strcontains(aws_s3_object.site["index.html"].content, "status-link") && !strcontains(aws_s3_object.site["index.html"].content, "%%{")
+    error_message = "A null status_url renders no link and leaves no directive."
+  }
+}
+
+run "an_https_status_url_is_linked_from_both_cards" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    status_url = "https://status.example.net/?a=1&b=\"2\""
+  }
+
+  assert {
+    condition     = length(split("<p class=\"gate-note\"><a class=\"status-link\" href=\"https://status.example.net/?a=1&amp;b=&quot;2&quot;\">Service status</a></p>", aws_s3_object.site["index.html"].content)) == 3
+    error_message = "The sign-in and Home cards each link to the status page, with the URL escaped."
+  }
+}
+
+run "a_path_status_url_is_accepted" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    status_url = "/_status/"
+  }
+
+  assert {
+    condition     = strcontains(aws_s3_object.site["index.html"].content, "href=\"/_status/\"")
+    error_message = "A path is linked as given."
+  }
+}
+
+run "rejects_a_script_status_url" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    status_url = "javascript:alert(1)"
+  }
+
+  expect_failures = [var.status_url]
+}
+
+run "rejects_a_plain_text_status_url" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    status_url = "status page"
+  }
+
+  expect_failures = [var.status_url]
+}
+
 run "fonts_are_served_with_their_faces" {
   command = plan
   providers = {

@@ -78,7 +78,8 @@ h1:focus {
   color: var(--muted);
 }
 
-.link {
+.link,
+.status-link {
   display: inline-flex;
   align-items: center;
   min-height: var(--target);

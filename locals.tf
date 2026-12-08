@@ -42,10 +42,13 @@ locals {
     file => local.content_types[reverse(split(".", file))[0]]
   }
 
+  # Terraform has no HTML escaper; "&" goes first so the later entity survives.
+  status_href = var.status_url == null ? null : replace(replace(var.status_url, "&", "&amp;"), "\"", "&quot;")
+
   # Rendered here, not by script, so the suite name never flashes in.
   pages = {
     for file in keys(local.site_files) :
-    file => templatefile("${path.module}/web/${file}", { suite_name = var.suite_name })
+    file => templatefile("${path.module}/web/${file}", { suite_name = var.suite_name, status_url = local.status_href })
     if endswith(file, ".html")
   }
 

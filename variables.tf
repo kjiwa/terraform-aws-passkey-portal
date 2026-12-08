@@ -19,6 +19,17 @@ variable "suite_name" {
   }
 }
 
+variable "status_url" {
+  description = "Link to a status page on the sign-in and Home cards, a path starting with / or an https:// URL; null shows none."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.status_url == null || can(regex("^(/($|[^/\\\\\\s])|https://[^/\\s])\\S*$", var.status_url))
+    error_message = "status_url must be a path starting with a single / or an https:// URL, so the link cannot be a script, plaintext or protocol-relative URL."
+  }
+}
+
 variable "apps" {
   description = "Apps the page header and the signed-in tiles link to, keyed by a stable name and listed in key order."
   type = map(object({
