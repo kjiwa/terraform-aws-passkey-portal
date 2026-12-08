@@ -9,7 +9,7 @@ Accounts are created through the people backend (`people`) or the AWS CLI. A per
 - A Cognito user pool on the Essentials tier, or the Plus tier with `threat_protection`. Only administrators create accounts, passkeys require user verification, and the invitation goes to the person's recovery address.
 - A public app client using the authorization code flow with PKCE. Managed login prompts for a passkey only at sign-up, so the signed-in page links to its passkey page for accounts an administrator created. The page keeps its tokens in `sessionStorage` and exchanges the code directly, so there is no backend. The page links to apps and gates nothing secret.
 - Optional confidential app clients, one per `oidc_clients` key, for apps that sign people in themselves over OIDC. They share the portal's managed login style. The `issuer` and `oidc_client_ids` outputs give an app its discovery URL and client ID, and it reads the client secret from Cognito with `DescribeUserPoolClient`, so no secret passes through a repository. The secret does sit in Terraform state, so the state backend needs matching access controls.
-- A private S3 bucket behind CloudFront with origin access control, HSTS, a strict CSP and TLS 1.2 or later. HSTS lasts two years with `includeSubDomains` and `preload`, so every subdomain of `domain` must serve HTTPS. The module does not submit the domain to the preload list.
+- A private S3 bucket behind CloudFront with origin access control, HSTS, a strict CSP and TLS 1.2 or later. HSTS lasts two years with `includeSubDomains`, so every subdomain of `domain` must serve HTTPS.
 - One ACM certificate in us-east-1 for the apex, `auth.` and `mta-sts.`.
 - An MTA-STS policy at `https://mta-sts.<domain>/.well-known/mta-sts.txt`. Publish the `_mta-sts` and `_smtp._tls` TXT records from the `dns_records` output.
 
@@ -46,7 +46,7 @@ See [examples/minimal](examples/minimal).
 
 ## Threat protection
 
-`threat_protection` moves the pool to the Plus tier, billed per monthly active user, and blocks a sign-in or password change that uses a password Cognito knows to be compromised. It takes no action on a sign-in that only looks risky, because the pool has no second factor to challenge with.
+`threat_protection` takes no action on a sign-in that only looks risky, because the pool has no second factor to challenge with.
 
 ## Sessions
 
@@ -88,7 +88,7 @@ Later applies need no staging.
 
 ## Branding
 
-`suite_name` is the wordmark in the page header, the sign-in heading and the end of every page title. Signed in, the header switches between Home and each of `apps`, in key order, and the tiles show each app's `description`. Home lists each app's `privacy` line under "Who can read what", and shows no such section when no app has one.
+`suite_name` is the wordmark in the page header, the sign-in heading and the end of every page title. Signed in, the header switches between Home and each of `apps`, in key order, and the tiles show each app's `description`. With no `privacy` line on any app, Home has no "Who can read what" section.
 
 `fonts` takes a `family`, a `weight` and `woff2_base64` per file. The page serves them from `/fonts/` and declares them before `theme_css`, which puts a family to use through `--font-body` and `--font-display`.
 
@@ -194,7 +194,7 @@ The last test renders the page in Chromium at 393 and 1280 pixels, light and dar
 | mx\_hosts | Mail exchanger hostnames the MTA-STS policy lists, which must match the domain's MX records. | `list(string)` | n/a | yes |
 | tls\_rpt\_address | Address that receives SMTP TLS reports (RFC 8460). | `string` | n/a | yes |
 | alarm\_topic\_arn | SNS topic, in this module's region, that receives the people function and API alarms; null or no people creates none. | `string` | `null` | no |
-| apps | Apps the page header and the signed-in tiles link to, keyed by a stable name and listed in key order; Home lists each privacy line under the app's name. | ```map(object({ name = string url = string description = optional(string) privacy = optional(string) }))``` | `{}` | no |
+| apps | Apps the page header and the signed-in tiles link to, keyed by a stable name and listed in key order; Home lists each privacy line after the app's name, under "Who can read what". | ```map(object({ name = string url = string description = optional(string) privacy = optional(string) }))``` | `{}` | no |
 | fonts | Web fonts the page serves from /fonts/ and declares before theme\_css, which names the families it uses. | ```list(object({ family = string weight = number woff2_base64 = string }))``` | `[]` | no |
 | icon\_svg | SVG markup for the favicon, the page header mark and managed login's favicon; null serves a generic mark. | `string` | `null` | no |
 | login\_header\_logo | SVG markup for managed login's page header, one per color mode; login\_settings decides whether the header shows. | ```object({ light_svg = string dark_svg = string })``` | `null` | no |

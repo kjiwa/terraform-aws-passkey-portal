@@ -31,7 +31,7 @@ variable "status_url" {
 }
 
 variable "apps" {
-  description = "Apps the page header and the signed-in tiles link to, keyed by a stable name and listed in key order; Home lists each privacy line under the app's name."
+  description = "Apps the page header and the signed-in tiles link to, keyed by a stable name and listed in key order; Home lists each privacy line after the app's name, under \"Who can read what\"."
   type = map(object({
     name        = string
     url         = string

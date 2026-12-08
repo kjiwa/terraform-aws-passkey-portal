@@ -11,7 +11,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Changed
 
-- HSTS lasts two years and sends `includeSubDomains` and `preload`, so every subdomain of `domain` must serve HTTPS.
+- HSTS lasts two years and sends `includeSubDomains`, so every subdomain of `domain` must serve HTTPS.
 
 ## [0.12.0] - 2026-12-08
 

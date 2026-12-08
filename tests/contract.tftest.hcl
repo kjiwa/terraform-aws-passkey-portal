@@ -133,8 +133,8 @@ run "edge_serves_the_page_with_security_headers" {
     error_message = "The client redirects only to the portal."
   }
   assert {
-    condition     = aws_cloudfront_response_headers_policy.this.security_headers_config[0].strict_transport_security[0].access_control_max_age_sec == 63072000 && aws_cloudfront_response_headers_policy.this.security_headers_config[0].strict_transport_security[0].include_subdomains && aws_cloudfront_response_headers_policy.this.security_headers_config[0].strict_transport_security[0].preload
-    error_message = "HSTS lasts two years, covers subdomains and is preload-ready."
+    condition     = aws_cloudfront_response_headers_policy.this.security_headers_config[0].strict_transport_security[0].access_control_max_age_sec == 63072000 && aws_cloudfront_response_headers_policy.this.security_headers_config[0].strict_transport_security[0].include_subdomains && !coalesce(aws_cloudfront_response_headers_policy.this.security_headers_config[0].strict_transport_security[0].preload, false)
+    error_message = "HSTS lasts two years, covers subdomains and does not ask to be preloaded."
   }
 }
 
