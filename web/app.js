@@ -181,6 +181,7 @@ function renderSuiteBar(route) {
     apps: config.apps,
     atHome: route.view === "home",
     handle: profile.handle,
+    address: session.address || profile.recovery || "",
     links: navLinks(session).map((link) => ({ ...link, current: resolveRoute(link.href, session).view === route.view })),
     onSignOut: signOut,
   });
@@ -188,7 +189,6 @@ function renderSuiteBar(route) {
 
 const VIEWS = {
   home: () => {
-    byId("home-account").textContent = session.address || profile.recovery || "";
     show("home");
   },
   account: () => {

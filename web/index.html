@@ -17,8 +17,9 @@
 <body>
   <header class="suite-bar">
     <a class="suite-home" href="/"><img class="suite-mark" src="/icon.svg" alt="" width="28" height="28"><span class="suite-name">${suite_name}</span></a>
-    <nav id="switcher" class="suite-switcher" aria-label="Apps" hidden></nav>
-    <nav id="account-nav" class="suite-account" aria-label="Account" hidden></nav>
+    <nav id="switcher" aria-label="Apps" hidden></nav>
+    <div class="suite-slot"></div>
+    <nav id="account-nav" aria-label="Account" hidden></nav>
   </header>
   <main>
     <p id="status" class="notice" role="status"></p>
@@ -39,12 +40,14 @@
       </div>
     </section>
 
-    <section id="home" data-view hidden>
-      <h1 tabindex="-1" id="greeting">Welcome</h1>
-      <p class="lede" id="home-account"></p>
-      <ul class="tiles" id="tiles"></ul>
-      <p class="lede" id="no-apps" hidden>No apps are set up yet.</p>
-      <p class="actions"><a data-passkey class="link" href="#">Add a passkey</a> to sign in without a password.</p>
+    <section id="home" class="gate" data-view hidden>
+      <img class="gate-art" src="/logo" alt="" width="480" height="240">
+      <div class="gate-body">
+        <h1 tabindex="-1" id="greeting">Welcome</h1>
+        <ul class="tiles" id="tiles"></ul>
+        <p class="lede" id="no-apps" hidden>No apps are set up yet.</p>
+        <p class="gate-note"><a data-passkey class="link" href="#">Add a passkey</a> to sign in without a password.</p>
+      </div>
     </section>
 
     <section id="account" data-view hidden>

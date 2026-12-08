@@ -88,9 +88,22 @@ Later applies need no staging.
 
 `fonts` takes a `family`, a `weight` and `woff2_base64` per file. The page serves them from `/fonts/` and declares them before `theme_css`, which puts a family to use through `--font-body` and `--font-display`.
 
-`icon_svg`, `logo` and `theme_css` replace the generic mark, the splash image and the design tokens, all served from the apex with `no-cache`. `theme_css` loads after `style.css`, so it overrides custom properties on `:root`, including `--font-display` and `--hero-aspect`. The browser's theme colour is read from the header background, so it follows the override.
+`icon_svg`, `logo` and `theme_css` replace the generic mark, the splash image and the design tokens, all served from the apex with `no-cache`. `theme_css` loads after `style.css` and `suite.css`, so it overrides custom properties on `:root`, including `--font-display` and `--hero-aspect`. The browser's theme colour is read from the header background, so it follows the override.
 
 Managed login accepts a logo only with explicit settings, so it keeps Cognito's own style until `login_settings` is set. Start from `aws cognito-idp describe-managed-login-branding-by-client` and pass its settings document. The module then uploads the logo as the form logo and the icon as the SVG favicon. Managed login draws the form logo small, so `login_logo_is_icon` uses the icon there instead. `login_header_logo` takes a light and a dark SVG for the page header, shown when the settings enable that header. `logo` takes base64 bytes and a format (`svg`, `png`, `webp` or `jpeg`), so a raster image works, served at `/logo`.
+
+## Suite kit
+
+`web/suite.css` is the stylesheet every app in the suite shares, and the `suite_css` output returns it as a string. It is self-contained: its first line is `/* suite-kit 1 */`, the scale tokens sit under `:root, :host`, and it uses only `max-width` and `min-width` media queries and no CSS nesting, so a LESS build or a shadow root accepts it unchanged. A consumer checks the first line before it embeds the file. The version line changes only with a change to the contract below.
+
+The kit reads colours and fonts from the host: `--bg`, `--surface`, `--text`, `--muted`, `--border`, `--accent`, `--on-accent`, `--focus`, `--danger` and `--font-display`. It declares the scale: `--space-1` to `--space-5`, `--text-sm` to `--text-xl`, `--text-control`, `--radius`, `--mark`, `--bar`, `--target`, `--control`, `--sidebar`, `--menu-width`, `--gate-width`, and the focus ring as `--ring` and `--ring-offset`. Its rules match only the classes below, except that a gate page's `main` becomes a column that centers the card.
+
+Markup contract:
+
+- `.suite-bar` is `calc(var(--bar) + 1px)` tall, border included, with `--space-3` inline padding. Its children, in order: `.suite-home` (a `.suite-mark` image and a `.suite-name` wordmark), a switcher menu whose trigger is `.suite-switch` and names the current app, `.suite-slot` for the app's own navigation (`.navlink` links), and an account menu whose trigger is `.suite-avatar`, a square holding the first two characters of the handle.
+- A menu is `.menu` holding a trigger and a `.menu-list` of `.menu-item` rows. A `.menu-identity` row, which is not interactive, comes first in the account menu, and Sign out comes last.
+- A gate page (signed out, Home, not found, error) has a bar with the home link only, and a `.gate` card: optional `.gate-art`, then `.gate-body` and `.gate-note`.
+- `.button` and `.button.primary` are the buttons.
 
 ## MTA-STS
 
@@ -103,7 +116,11 @@ terraform init -backend=false && terraform test
 node --test 'web/tests/*.test.js'
 node --test 'lambda/tests/*.test.mjs'
 sh scripts/tests/run.sh
+npm --prefix tests/chrome ci && npx --prefix tests/chrome playwright install chromium
+node --test tests/chrome/chrome.test.mjs
 ```
+
+The last test renders the page in Chromium at 393 and 1280 pixels, light and dark, and compares the bar, menus, buttons and cards with the kit's own tokens.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
@@ -196,5 +213,6 @@ sh scripts/tests/run.sh
 | mail\_parameter\_prefix | SSM path prefix under which each person's generated mail password is stored, or null without the people input. |
 | oidc\_client\_ids | App client ID of each oidc\_clients key. The secret is read from Cognito with DescribeUserPoolClient. |
 | people\_function\_name | Name of the people Lambda function for direct invocation, or null without the people input. |
+| suite\_css | The suite kit stylesheet served at /suite.css, for apps in the suite to embed so their bar and controls match this portal. Its first line names the kit version. |
 | user\_pool\_id | Cognito user pool ID, for listing and administering users with the AWS CLI. |
 <!-- END_TF_DOCS -->

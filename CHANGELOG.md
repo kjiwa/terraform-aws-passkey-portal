@@ -2,6 +2,23 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.10.0] - 2026-12-07
+
+### Added
+
+- Output `suite_css`: the stylesheet at `/suite.css`, self-contained and versioned by its first line, for other apps in the suite to embed. The README's "Suite kit" section states the markup contract.
+- Tokens `--control`, `--sidebar` and `--text-control` in the kit.
+- A Chromium test (`tests/chrome`) and a `chrome` CI job that assert the rendered bar, menus, buttons and cards equal the kit's tokens.
+
+### Changed
+
+- The app switcher is always one menu button that names the current app; the inline link list and its 40rem fold are gone.
+- The account button is a square holding the first two characters of the handle. The handle and address are the first row of its menu.
+- Home is the sign-in card: the same art and width, with the apps in one column and the passkey hint below. The email line is gone.
+- Buttons and menu items use `--text-control`, and the bar is one pixel taller to count its border.
+- A menu item that wraps keeps space above and below its text.
+- The scale tokens moved from `style.css` into `suite.css`.
+
 ## [0.9.0] - 2026-12-07
 
 ### Added
