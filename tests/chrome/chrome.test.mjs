@@ -75,6 +75,14 @@ async function assertToken(page, property, selector, expression) {
   assert.equal(await style(page, selector, property), await resolved(page, property, expression), `${selector} ${property} is ${expression}`);
 }
 
+test("a narrow bar hides the wordmark only when a mark stands in for it", async () => {
+  const page = await open({ width: 320, scheme: "light", signedIn: false });
+  const width = () => page.locator(".suite-name").evaluate((node) => node.getBoundingClientRect().width);
+  assert.equal(await width(), 1, "hidden beside the mark");
+  await page.locator(".suite-mark").evaluate((node) => node.remove());
+  assert.ok((await width()) > 1, "shown without a mark");
+});
+
 test("the kit file is self-contained and portable", async () => {
   const css = await (await fetch(`${server.url}/suite.css`)).text();
   assert.equal(css.split("\n")[0], "/* suite-kit 1 */");
