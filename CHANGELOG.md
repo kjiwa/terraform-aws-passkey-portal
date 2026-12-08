@@ -2,6 +2,12 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.10.3] - 2026-12-07
+
+### Fixed
+
+- A gate card's heading shows no focus ring when a view change moves focus to it. The kit's ring rule had outranked the page's own.
+
 ## [0.10.2] - 2026-12-07
 
 ### Changed

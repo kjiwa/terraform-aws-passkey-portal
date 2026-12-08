@@ -184,6 +184,18 @@ for (const width of WIDTHS) {
         near((await rect(page, ".suite-bar")).height, await px(page, "calc(var(--bar) + 1px)"), "bar height");
       });
 
+      test("a heading focused by a view change shows no ring", async () => {
+        for (const signedIn of [false, true]) {
+          const page = await open({ width, scheme, signedIn });
+          const heading = await page.evaluate(() => ({
+            tag: document.activeElement.tagName,
+            inGate: Boolean(document.activeElement.closest(".gate")),
+            outline: getComputedStyle(document.activeElement).outlineStyle,
+          }));
+          assert.deepEqual(heading, { tag: "H1", inGate: true, outline: "none" });
+        }
+      });
+
       test("the 404 page is a gate page", async () => {
         const gate = await open({ width, scheme, signedIn: false, path: "/404.html", ready: ".gate" });
         assert.equal(await gate.locator(".suite-bar button, .suite-bar nav").count(), 0);
