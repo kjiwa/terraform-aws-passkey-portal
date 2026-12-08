@@ -56,6 +56,14 @@ main {
   padding: var(--space-4) var(--space-3) var(--space-5);
 }
 
+main:has(> .gate:not([hidden]) > .gate-art) {
+  max-width: calc(var(--gate-wide) + 2 * var(--space-3));
+}
+
+main:not(:has(> :is(#signed-out, #home):not([hidden]))) > .gate-footer {
+  display: none;
+}
+
 h1 {
   margin: 0 0 var(--space-2);
   font-family: var(--font-display);
@@ -78,8 +86,7 @@ h1:focus {
   color: var(--muted);
 }
 
-.link,
-.status-link {
+.link {
   display: inline-flex;
   align-items: center;
   min-height: var(--target);
