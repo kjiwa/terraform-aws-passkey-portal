@@ -28,6 +28,7 @@ resource "aws_lambda_function" "this" {
       MIGADU_TOKEN_PARAMETER = aws_ssm_parameter.migadu_token[0].name
       MAIL_PARAMETER_PREFIX  = local.mail_parameter_prefix
       RESERVED_HANDLES       = jsonencode(var.people.reserved_handles)
+      MAIL_APPS              = tostring(var.mail_apps)
     }
   }
 

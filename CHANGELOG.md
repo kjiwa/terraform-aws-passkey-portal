@@ -2,6 +2,18 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.14.0] - 2026-12-08
+
+### Added
+
+- Input `mail_apps`: false hides the mail password from the account page and refuses `mail_password` and `rotate_mail_password` with 409 `mail_apps_off`.
+- Self-service mail aliases on the account page, up to 100 per person, as identities on their Migadu mailbox.
+
+### Changed
+
+- `delete` also removes the person's Migadu identities.
+- The webmail security key note moves from the mail apps card to the sign-in card.
+
 ## [0.13.0] - 2026-12-08
 
 ### Added

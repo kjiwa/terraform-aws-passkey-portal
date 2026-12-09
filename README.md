@@ -68,11 +68,13 @@ scripts/people.sh --function "$(terraform output -raw people_function_name)" add
 
 Invitations go to the recovery address. The person chooses one portal password and may add a passkey. Every later person is added the same way, from the People view in the portal (administrators only) or with the script. The script runs `aws lambda invoke` as the caller, so it needs lambda:InvokeFunction and the caller's own `AWS_PROFILE` and `AWS_REGION`; `PEOPLE_FUNCTION` replaces `--function`. Its commands are `list`, `add`, `resend`, `reset`, `disable`, `enable`, `grant-admin`, `revoke-admin` and `delete`.
 
-Each person gets a generated mailbox password, kept in SSM under `/<domain>/mail/<handle>`. Nobody chooses or types it. The account page shows it, and single sign-on webmail uses it. Only that page shows it; the console and the script never accept or print one. Disabling a person signs them out and replaces it. A disabled person's unexpired token gets 401 `account_disabled`, because every self action and administrator check asks Cognito whether the caller is enabled. The API never answers 403, because the distribution maps every 403 to the 404 page.
+Each person gets a generated mailbox password, kept in SSM under `/<domain>/mail/<handle>`. Nobody chooses or types it. Single sign-on webmail uses it, and the account page shows it for mail apps. Only that page shows it; the console and the script never accept or print one. With `mail_apps = false` the page shows none, and `mail_password` and `rotate_mail_password` answer 409 `mail_apps_off`, which leaves webmail as the only way to read mail. A password copied into a mail app before then works until it is replaced. Disabling a person signs them out and replaces it. A disabled person's unexpired token gets 401 `account_disabled`, because every self action and administrator check asks Cognito whether the caller is enabled. The API never answers 403, because the distribution maps every 403 to the 404 page.
 
 `add` creates or updates the Cognito user first, then the mailbox, the stored password and the group, so a failed invitation leaves no mailbox behind. Running it again after any failure converges and sends no second invitation. `disable` refuses the last administrator. The Migadu token is cached for five minutes and re-read once on a Migadu 401, so a rotated `migadu_token_version` takes effect without a redeploy.
 
-`delete` removes the Cognito user, the mailbox and the stored password, and refuses while an alias delivers to the mailbox or when the person is the last administrator. It does not cover CryptPad team membership: remove the person from teams in CryptPad.
+On the account page people make their own aliases, `<label>.<5 random characters>@<domain>`, up to 100 each. Each is a Migadu identity on their mailbox that receives and sends and cannot sign in. The page and the API list only identities with a dot in the local part. Replying from an alias is up to the mail client.
+
+`delete` removes the person's identities, the Cognito user, the mailbox and the stored password, and refuses while a Migadu domain alias delivers to the mailbox or when the person is the last administrator. It does not cover CryptPad team membership: remove the person from teams in CryptPad.
 
 `migadu_token` is ephemeral and written with a write-only argument, so it never enters state. Raise `migadu_token_version` to rotate it.
 
@@ -201,6 +203,7 @@ The last test renders the page in Chromium at 393 and 1280 pixels, light and dar
 | login\_logo\_is\_icon | Show the icon, not the splash logo, as managed login's form logo, which is drawn too small for a wide image. | `bool` | `false` | no |
 | login\_settings | Managed login style settings as a JSON document, as DescribeManagedLoginBrandingByClient returns them; null keeps Cognito's own style and ignores the icon and logo there. | `string` | `null` | no |
 | logo | Splash image on the sign-in page and managed login's form logo, as base64 bytes in a format a browser and Cognito both accept; null reuses the icon. | ```object({ content_base64 = string format = string })``` | `null` | no |
+| mail\_apps | Let people see and replace their mail password for mail apps on the account page; false leaves webmail, and needs people. | `bool` | `true` | no |
 | migadu\_token | Migadu API key the people backend uses, written to SSM without entering state; required when people is set. | `string` | `null` | no |
 | migadu\_token\_version | Increase to write migadu\_token to SSM again, because a write-only value is not compared with what is stored. | `number` | `1` | no |
 | mta\_sts\_max\_age | Seconds a sender may cache the MTA-STS policy. | `number` | `86400` | no |

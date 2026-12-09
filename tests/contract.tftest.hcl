@@ -552,6 +552,11 @@ run "people_builds_the_backend_behind_the_distribution" {
     condition     = aws_lambda_function.this[0].environment[0].variables["ADMIN_GROUP"] == "admins" && aws_lambda_function.this[0].environment[0].variables["MAIL_PARAMETER_PREFIX"] == "/example.com/mail" && aws_lambda_function.this[0].environment[0].variables["RESERVED_HANDLES"] == "[\"postmaster\"]" && aws_lambda_function.this[0].environment[0].variables["MIGADU_TOKEN_PARAMETER"] == "/example.com/migadu-token"
     error_message = "The function learns the group, the parameter locations and the reserved handles from its environment."
   }
+
+  assert {
+    condition     = aws_lambda_function.this[0].environment[0].variables["MAIL_APPS"] == "true"
+    error_message = "Mail apps are on by default."
+  }
   assert {
     condition     = aws_cloudwatch_log_group.this[0].retention_in_days == 30
     error_message = "Logs are kept for 30 days."
@@ -592,6 +597,24 @@ run "the_migadu_token_is_write_only" {
   assert {
     condition     = aws_ssm_parameter.migadu_token[0].type == "SecureString" && aws_ssm_parameter.migadu_token[0].name == "/example.com/migadu-token" && aws_ssm_parameter.migadu_token[0].value_wo_version == 1
     error_message = "The token is a SecureString that rotates with its version, and is written through value_wo only."
+  }
+}
+
+run "mail_apps_can_be_turned_off" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    migadu_token = "token"
+    people       = { migadu_username = "admin@example.net" }
+    mail_apps    = false
+  }
+
+  assert {
+    condition     = aws_lambda_function.this[0].environment[0].variables["MAIL_APPS"] == "false"
+    error_message = "The function learns from its environment that mail apps are off."
   }
 }
 

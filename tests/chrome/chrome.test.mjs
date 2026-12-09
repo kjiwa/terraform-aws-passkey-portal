@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { chromium } from "playwright";
-import { APPS, fakeSession, serve, STATUS_URL } from "./serve.mjs";
+import { ALIASES, APPS, fakeSession, serve, STATUS_URL } from "./serve.mjs";
 
 const WIDTHS = [393, 1280];
 const SCHEMES = ["light", "dark"];
@@ -105,6 +105,34 @@ test("without privacy lines Home shows no privacy section", async () => {
   } finally {
     unset.close();
   }
+});
+
+for (const mailApps of [true, false]) {
+  test(`with mail apps ${mailApps ? "on" : "off"}, Account and the disable warning match`, async () => {
+    const host = await serve(0, { mailApps });
+    try {
+      const page = await open({ width: 393, scheme: "light", signedIn: true, origin: host.url });
+      await page.goto(`${host.url}/#/account`);
+      await page.waitForSelector("#aliases-title");
+      await page.getByText(ALIASES[0].address).waitFor();
+      assert.equal(await page.locator("#mail-title").count(), mailApps ? 1 : 0);
+      assert.equal(await page.getByText("Do not add security keys inside webmail.").count(), 1);
+      await page.goto(`${host.url}/#/people`);
+      await page.getByRole("button", { name: 'Actions for "kai"' }).click();
+      await page.locator('[data-handle="kai"] [data-key="disable"]').click();
+      const warning = await page.locator("#confirm-body").innerText();
+      assert.equal(/copy the new password from their account page/.test(warning), mailApps, warning);
+    } finally {
+      host.close();
+    }
+  });
+}
+
+test("deleting an alias warns that its mail bounces", async () => {
+  const page = await open({ width: 393, scheme: "light", signedIn: true });
+  await page.goto(`${server.url}/#/account`);
+  await page.getByRole("button", { name: `Delete ${ALIASES[0].address}` }).click();
+  assert.equal(await page.locator("#confirm-body").innerText(), `Mail sent to ${ALIASES[0].address} will bounce.`);
 });
 
 test("the kit file is self-contained and portable", async () => {

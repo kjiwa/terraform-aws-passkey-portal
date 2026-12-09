@@ -295,7 +295,7 @@ test("delete of the last admin is refused", async () => {
 
 test("me reports the handle, address and group membership from Cognito", async () => {
   const world = createWorld({ users: { ada: {} }, admins: ["ada"] });
-  assert.deepEqual(await world.actions.me({ handle: "ada" }), { handle: "ada", address: "ada@example.test", admin: true });
+  assert.deepEqual(await world.actions.me({ handle: "ada" }), { handle: "ada", address: "ada@example.test", admin: true, mail_apps: true });
 });
 
 test("mail_password reads the stored password and rotate replaces it", async () => {
@@ -319,4 +319,101 @@ test("mail_password with no stored value is a 404", async () => {
   const world = createWorld({ users: { ada: {} } });
   await assert.rejects(world.actions.mail_password({ handle: "ada" }), (error) => error instanceof PeopleError && error.status === 404);
   await assert.rejects(world.actions.rotate_mail_password({ handle: "ada" }), (error) => error.status === 404);
+});
+
+const withAliases = (identities, options = {}) =>
+  createWorld({ users: { ada: {}, bob: {} }, mailboxes: ["ada", "bob"], identities, ...options });
+
+const refused = (status, code) => (error) => error.status === status && error.code === code;
+
+test("aliases lists the caller's dotted identities in order and hides the rest", async () => {
+  const world = withAliases({ ada: ["shop.k7f3q", "sales", "bank.a1b2c"], bob: ["news.zzzzz"] });
+  assert.deepEqual(await world.actions.aliases({ handle: "ada" }), {
+    aliases: [
+      { local_part: "bank.a1b2c", address: "bank.a1b2c@example.test" },
+      { local_part: "shop.k7f3q", address: "shop.k7f3q@example.test" },
+    ],
+  });
+});
+
+test("add_alias makes one identity that sends and receives and has no mailbox access", async () => {
+  const world = withAliases({});
+  const alias = await world.actions.add_alias({ handle: "ada", label: "shop" });
+  assert.match(alias.local_part, /^shop\.[a-z0-9]{5}$/);
+  assert.equal(alias.address, `${alias.local_part}@example.test`);
+  assert.deepEqual(world.identities.get("ada"), [
+    {
+      local_part: alias.local_part,
+      name: "shop",
+      may_send: true,
+      may_receive: true,
+      may_access_imap: false,
+      may_access_pop3: false,
+      may_access_managesieve: false,
+      password_use: "none",
+    },
+  ]);
+});
+
+test("add_alias accepts only a lowercase label of 1 to 24 characters", async () => {
+  const world = withAliases({});
+  for (const label of [undefined, "", "-shop", "Shop", "sh.op", "sh op", "a".repeat(25), 7, ["shop"]]) {
+    await assert.rejects(world.actions.add_alias({ handle: "ada", label }), refused(400, "invalid_label"), JSON.stringify(label));
+  }
+  assert.deepEqual(world.calls, []);
+  for (const label of ["a", "7", "shop-", "a".repeat(24)]) {
+    await world.actions.add_alias({ handle: "ada", label });
+  }
+});
+
+test("add_alias stops at 100 aliases, not counting other identities", async () => {
+  const dotted = Array.from({ length: 99 }, (_, index) => `shop.${String(index).padStart(5, "0")}`);
+  const world = withAliases({ ada: [...dotted, "sales"] });
+  await world.actions.add_alias({ handle: "ada", label: "last" });
+  await assert.rejects(world.actions.add_alias({ handle: "ada", label: "extra" }), refused(409, "alias_limit"));
+  assert.equal(world.identities.get("ada").length, 101);
+});
+
+test("remove_alias deletes the caller's alias and refuses every other identity", async () => {
+  const world = withAliases({ ada: ["shop.k7f3q", "sales"], bob: ["news.zzzzz"] });
+  for (const local_part of ["news.zzzzz", "sales", "gone.00000", undefined]) {
+    await assert.rejects(world.actions.remove_alias({ handle: "ada", local_part }), refused(404, "alias_not_found"), String(local_part));
+  }
+  assert.equal(world.calls.includes("migadu.deleteIdentity"), false);
+  await world.actions.remove_alias({ handle: "ada", local_part: "shop.k7f3q" });
+  assert.deepEqual(world.identities.get("ada"), [{ local_part: "sales" }]);
+});
+
+test("alias actions of a person with no mailbox say so", async () => {
+  const world = createWorld({ users: { ada: {} } });
+  await assert.rejects(world.actions.aliases({ handle: "ada" }), refused(404, "mailbox_not_found"));
+  await assert.rejects(world.actions.add_alias({ handle: "ada", label: "shop" }), refused(404, "mailbox_not_found"));
+});
+
+test("delete removes every identity before the mailbox", async () => {
+  const world = withAliases({ ada: ["shop.k7f3q", "sales"], bob: ["news.zzzzz"] });
+  await world.actions.delete({ handle: "ada" });
+  assert.deepEqual(world.identities.get("ada"), []);
+  assert.equal(world.identities.get("bob").length, 1);
+  assert.ok(world.calls.lastIndexOf("migadu.deleteIdentity") < world.calls.indexOf("migadu.deleteMailbox"));
+});
+
+test("with mail apps off the mail password is neither shown nor replaced on request", async () => {
+  const world = withAliases({}, { parameters: { "/portal/mail/ada": "secret" }, env: { MAIL_APPS: "false" } });
+  for (const action of ["mail_password", "rotate_mail_password"]) {
+    await assert.rejects(world.actions[action]({ handle: "ada" }), refused(409, "mail_apps_off"), action);
+  }
+  assert.deepEqual(world.calls, []);
+  assert.equal((await world.actions.me({ handle: "ada" })).mail_apps, false);
+});
+
+test("with mail apps off, disable still replaces the mail password", async () => {
+  const world = withAliases({}, { env: { MAIL_APPS: "false" } });
+  await world.actions.disable({ handle: "ada" });
+  assert.equal(world.parameters.has("/portal/mail/ada"), true);
+});
+
+test("mail apps are on unless the environment says false", async () => {
+  const world = withAliases({});
+  assert.equal((await world.actions.me({ handle: "ada" })).mail_apps, true);
 });

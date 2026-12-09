@@ -37,6 +37,8 @@ export function createMigadu({ fetch = globalThis.fetch, username, tokens, domai
 
   const mailbox = (handle) => `/mailboxes/${encodeURIComponent(handle)}`;
 
+  const identities = (handle) => `${mailbox(handle)}/identities`;
+
   return {
     getMailbox: (handle) => call("GET", mailbox(handle)),
     createMailbox: (fields) => call("POST", "/mailboxes", fields),
@@ -44,5 +46,8 @@ export function createMigadu({ fetch = globalThis.fetch, username, tokens, domai
     deleteMailbox: (handle) => call("DELETE", mailbox(handle)),
     listMailboxes: async () => (await call("GET", "/mailboxes")).mailboxes ?? [],
     listAliases: async () => (await call("GET", "/aliases")).address_aliases ?? [],
+    listIdentities: async (handle) => (await call("GET", identities(handle))).identities ?? [],
+    createIdentity: (handle, fields) => call("POST", identities(handle), fields),
+    deleteIdentity: (handle, localPart) => call("DELETE", `${identities(handle)}/${encodeURIComponent(localPart)}`),
   };
 }

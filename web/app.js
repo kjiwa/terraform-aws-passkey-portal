@@ -229,7 +229,7 @@ async function enterSignedIn(claims) {
     return;
   }
   profile = profileOf(claims);
-  session = { api: me !== null, admin: me?.admin === true, address: me?.address ?? "", client };
+  session = { api: me !== null, admin: me?.admin === true, address: me?.address ?? "", mailApps: me?.mail_apps !== false, client };
   byId("greeting").textContent = `Welcome, ${profile.handle || "there"}`;
   renderTiles(config.apps);
   renderPrivacy(config.apps);
@@ -237,7 +237,7 @@ async function enterSignedIn(claims) {
     link.href = passkeyUrl(config, redirectUri());
   }
   if (session.admin) {
-    peopleView = createPeopleView({ api: client });
+    peopleView = createPeopleView({ api: client, mailApps: session.mailApps });
     bindAddPerson({ api: client, onAdded: () => peopleView.load() });
   }
   signedIn = true;

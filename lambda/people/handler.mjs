@@ -72,7 +72,7 @@ async function runHttp(people, event, adminGroup) {
   const { action, args, caller } = parseRequest(event, adminGroup);
   if (SELF_ACTIONS.has(action)) {
     await people.requireEnabled(caller.handle);
-    return people.actions[action]({ handle: caller.handle });
+    return people.actions[action]({ ...args, handle: caller.handle });
   }
   await people.requireAdmin(caller.handle, caller.admin);
   return people.actions[action](args);

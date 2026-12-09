@@ -227,6 +227,12 @@ variable "people" {
   }
 }
 
+variable "mail_apps" {
+  description = "Let people see and replace their mail password for mail apps on the account page; false leaves webmail, and needs people."
+  type        = bool
+  default     = true
+}
+
 variable "migadu_token" {
   description = "Migadu API key the people backend uses, written to SSM without entering state; required when people is set."
   type        = string
