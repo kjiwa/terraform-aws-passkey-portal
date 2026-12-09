@@ -196,20 +196,25 @@ function mailDetails(access, api) {
 }
 
 function mailCard(api) {
+  const heading = el("h2", { id: "mail-title", tabindex: "-1" }, "Mail on your devices");
   const body = el("div", {});
   const load = async () => {
     body.replaceChildren(skeleton());
     try {
       body.replaceChildren(mailDetails(await api.mailPassword(), api));
     } catch (error) {
-      body.replaceChildren(errorState(error.message, load));
+      body.replaceChildren(errorState(error.message, retry));
     }
+  };
+  const retry = () => {
+    heading.focus();
+    return load();
   };
   load();
   return el(
     "section",
     { class: "card", "aria-labelledby": "mail-title" },
-    el("h2", { id: "mail-title" }, "Mail on your devices"),
+    heading,
     el("p", { class: "hint" }, "Use these settings and your mail password in a mail app on your phone or computer."),
     body,
   );

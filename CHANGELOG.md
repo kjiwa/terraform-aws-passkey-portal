@@ -15,7 +15,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Fixed
 
-- Retrying a failed alias list moves focus to the card heading.
+- Retrying a failed alias list, mail card or People view moves focus to its heading.
 
 ### Security
 

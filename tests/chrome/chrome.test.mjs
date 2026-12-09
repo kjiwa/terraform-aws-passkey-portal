@@ -223,6 +223,20 @@ for (const [list, heading] of [["passkeys", "passkeys-title"], ["aliases", "alia
   });
 }
 
+for (const [name, api, hash, retried, heading] of [
+  ["mail card", "me/mail-password", "account", "section[aria-labelledby=\"mail-title\"] dt", "#mail-title"],
+  ["people list", "people", "people", "#people-body .row[data-handle]", "#people h1"],
+]) {
+  test(`retrying a failed ${name} moves focus to its heading`, async () => {
+    const page = await open({ width: 393, scheme: "light", signedIn: true });
+    await page.route(`**/api/${api}`, (route) => route.fulfill({ status: 502, json: { error: { code: "upstream_failure", message: "Failed." } } }), { times: 1 });
+    await page.goto(`${server.url}/#/${hash}`);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await page.locator(retried).first().waitFor();
+    assert.equal(await page.evaluate((selector) => document.activeElement === document.querySelector(selector), heading), true);
+  });
+}
+
 test("the kit file is self-contained and portable", async () => {
   const css = await (await fetch(`${server.url}/suite.css`)).text();
   assert.equal(css.split("\n")[0], "/* suite-kit 1 */");
