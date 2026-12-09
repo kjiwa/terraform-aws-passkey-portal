@@ -65,16 +65,24 @@ function signInCard({ session, profile }) {
   );
 }
 
+function addedDate(passkey) {
+  return new Date(passkey.created_at).toLocaleDateString("en", { dateStyle: "medium" });
+}
+
+// Cognito repeats friendly names, so the date added tells two apart.
+function passkeyTitle(passkey) {
+  return `"${passkey.name}", added ${addedDate(passkey)}`;
+}
+
 function passkeyList(passkeys, onDelete) {
   if (passkeys.length === 0) {
     return el("p", { class: "hint" }, "No passkeys yet. You sign in with your password.");
   }
   return facts(
     passkeys.map((passkey) => {
-      const remove = el("button", { type: "button", class: "button", "aria-label": `Delete passkey "${passkey.name}"` }, "Delete");
+      const remove = el("button", { type: "button", class: "button", "aria-label": `Delete passkey ${passkeyTitle(passkey)}` }, "Delete");
       remove.addEventListener("click", () => onDelete(passkey));
-      const added = new Date(passkey.created_at).toLocaleDateString("en", { dateStyle: "medium" });
-      return [passkey.name, el("div", { class: "entry" }, el("span", {}, `Added ${added}`), remove)];
+      return [passkey.name, el("div", { class: "entry" }, el("span", {}, `Added ${addedDate(passkey)}`), remove)];
     }),
   );
 }
@@ -85,9 +93,10 @@ function passkeysCard(api, passkeyHref) {
     heading,
     fetchItems: async () => (await api.passkeys()).passkeys,
     renderItems: passkeyList,
-    confirmation: () => ({
+    confirmation: (passkey) => ({
       title: "Delete this passkey?",
       paragraphs: [
+        `${passkeyTitle(passkey)}.`,
         "It stops signing you in here. Remove it from the password manager or device that holds it too.",
         "You can still sign in with your password.",
       ],

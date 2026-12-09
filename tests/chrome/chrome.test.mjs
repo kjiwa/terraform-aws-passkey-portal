@@ -170,13 +170,28 @@ test("deleting a passkey confirms, calls the API and moves focus to the card hea
   await card.getByRole("button", { name: `Delete passkey "${PASSKEYS[1].name}"` }).click();
   assert.equal(await page.locator("#confirm-title").innerText(), "Delete this passkey?");
   assert.deepEqual(await page.locator("#confirm-body p").allInnerTexts(), [
+    `"${PASSKEYS[1].name}", added Mar 20, 2026.`,
     "It stops signing you in here. Remove it from the password manager or device that holds it too.",
     "You can still sign in with your password.",
   ]);
+  assert.ok(await page.locator("#confirm-dialog").evaluate((node) => node.scrollWidth <= node.clientWidth), "dialog wraps the name");
   await page.locator("#confirm-ok").click();
   await page.waitForFunction(() => document.activeElement.id === "passkeys-title");
   assert.deepEqual(calls, ["GET /api/me/passkeys", "DELETE /api/me/passkeys/long_two%3D", "GET /api/me/passkeys"]);
   assert.equal(await card.locator("dt").count(), 1);
+});
+
+test("passkeys that share a name are told apart by the date added", async () => {
+  const twins = PASSKEYS.map((passkey) => ({ ...passkey, name: "Roaming passkey" }));
+  const { page, card } = await openPasskeys(() => ({ json: { passkeys: twins } }));
+  await card.getByText("Roaming passkey", { exact: true }).first().waitFor();
+  const buttons = card.getByRole("button", { name: /^Delete passkey/ });
+  assert.deepEqual(await buttons.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label"))), [
+    'Delete passkey "Roaming passkey", added Jan 15, 2026',
+    'Delete passkey "Roaming passkey", added Mar 20, 2026',
+  ]);
+  await buttons.nth(1).click();
+  assert.equal(await page.locator("#confirm-body p").first().innerText(), '"Roaming passkey", added Mar 20, 2026.');
 });
 
 test("without passkeys the card says the password signs you in", async () => {
