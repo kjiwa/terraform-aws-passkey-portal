@@ -18,7 +18,7 @@ function skeleton() {
   return el("div", { class: "skeleton", "aria-hidden": "true" });
 }
 
-// A list that reloads after a confirmed delete and returns focus to its card's heading.
+// A list that reloads after a retry or a confirmed delete and moves focus to its card's heading.
 function deletableList({ heading, fetchItems, renderItems, confirmation, deleteItem, deleted }) {
   const element = el("div", {});
 
@@ -26,12 +26,16 @@ function deletableList({ heading, fetchItems, renderItems, confirmation, deleteI
     try {
       element.replaceChildren(renderItems(await fetchItems(), remove));
     } catch (error) {
-      element.replaceChildren(errorState(error.message, load));
+      element.replaceChildren(errorState(error.message, retry));
     }
   };
   const load = () => {
     element.replaceChildren(skeleton());
     return refresh();
+  };
+  const retry = () => {
+    heading.focus();
+    return load();
   };
   const remove = async (item) => {
     const confirmed = await confirmAction({ ...confirmation(item), confirmLabel: "Delete" });

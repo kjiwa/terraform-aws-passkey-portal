@@ -211,6 +211,18 @@ test("a failed passkey list offers a retry", async () => {
   assert.equal(calls.length, 2);
 });
 
+for (const [list, heading] of [["passkeys", "passkeys-title"], ["aliases", "aliases-title"]]) {
+  test(`retrying a failed ${list} list moves focus to the card heading`, async () => {
+    const page = await open({ width: 393, scheme: "light", signedIn: true });
+    await page.route(`**/api/me/${list}`, (route) => route.fulfill({ status: 502, json: { error: { code: "upstream_failure", message: "Failed." } } }), { times: 1 });
+    await page.goto(`${server.url}/#/account`);
+    const card = page.locator(`section[aria-labelledby="${heading}"]`);
+    await card.getByRole("button", { name: "Try again" }).click();
+    await card.locator("dt").first().waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.id), heading);
+  });
+}
+
 test("the kit file is self-contained and portable", async () => {
   const css = await (await fetch(`${server.url}/suite.css`)).text();
   assert.equal(css.split("\n")[0], "/* suite-kit 1 */");
