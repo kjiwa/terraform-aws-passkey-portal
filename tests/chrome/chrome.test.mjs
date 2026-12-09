@@ -22,6 +22,8 @@ after(async () => {
   server?.close();
 });
 
+const added = (passkey) => new Date(passkey.created_at).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
+
 async function open({ width, scheme, signedIn, path = "/", ready, origin = server.url }) {
   const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme });
   if (signedIn) {
@@ -170,7 +172,7 @@ test("deleting a passkey confirms, calls the API and moves focus to the card hea
   await card.getByRole("button", { name: `Delete passkey "${PASSKEYS[1].name}"` }).click();
   assert.equal(await page.locator("#confirm-title").innerText(), "Delete this passkey?");
   assert.deepEqual(await page.locator("#confirm-body p").allInnerTexts(), [
-    `"${PASSKEYS[1].name}", added Mar 20, 2026.`,
+    `"${PASSKEYS[1].name}", added ${added(PASSKEYS[1])}.`,
     "It stops signing you in here. Remove it from the password manager or device that holds it too.",
     "You can still sign in with your password.",
   ]);
@@ -187,11 +189,11 @@ test("passkeys that share a name are told apart by the date added", async () => 
   await card.getByText("Roaming passkey", { exact: true }).first().waitFor();
   const buttons = card.getByRole("button", { name: /^Delete passkey/ });
   assert.deepEqual(await buttons.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label"))), [
-    'Delete passkey "Roaming passkey", added Jan 15, 2026',
-    'Delete passkey "Roaming passkey", added Mar 20, 2026',
+    `Delete passkey "Roaming passkey", added ${added(PASSKEYS[0])}`,
+    `Delete passkey "Roaming passkey", added ${added(PASSKEYS[1])}`,
   ]);
   await buttons.nth(1).click();
-  assert.equal(await page.locator("#confirm-body p").first().innerText(), '"Roaming passkey", added Mar 20, 2026.');
+  assert.equal(await page.locator("#confirm-body p").first().innerText(), `"Roaming passkey", added ${added(PASSKEYS[1])}.`);
 });
 
 test("without passkeys the card says the password signs you in", async () => {

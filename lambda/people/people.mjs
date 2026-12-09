@@ -26,7 +26,7 @@ const ALIAS_FLAGS = {
   may_access_managesieve: false,
   password_use: "none",
 };
-const CREDENTIAL_ID = /^[A-Za-z0-9_=-]{1,1024}$/;
+const CREDENTIAL_ID = /^[A-Za-z0-9_=-]{1,1364}$/;
 const PASSKEY_LIMIT = 20;
 const MAIL_ENDPOINTS = {
   imap: "imap.migadu.com:993",

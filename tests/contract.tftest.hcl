@@ -675,7 +675,7 @@ run "app_clients_do_not_read_the_recovery_email" {
   assert {
     condition = alltrue([
       for client in concat([aws_cognito_user_pool_client.this], values(aws_cognito_user_pool_client.oidc)) :
-      length(client.write_attributes) > 0 && !contains(client.write_attributes, "email")
+      toset(client.write_attributes) == toset(["zoneinfo"])
     ])
     error_message = "No client's token may rewrite the recovery email, and an empty list would allow every attribute."
   }

@@ -488,8 +488,14 @@ test("a credential the caller does not hold is 404 passkey_not_found", async () 
 
 test("remove_passkey refuses a malformed id before calling Cognito", async () => {
   const world = withPasskeys();
-  for (const credential_id of [undefined, "", "a b", "a/b", "a%3D", "a".repeat(1025), 7, ["one"]]) {
+  for (const credential_id of [undefined, "", "a b", "a/b", "a%3D", "a".repeat(1365), 7, ["one"]]) {
     await assert.rejects(world.actions.remove_passkey({ token: "ada-token", credential_id }), refused(400, "invalid_credential"), JSON.stringify(credential_id));
   }
   assert.deepEqual(world.calls, []);
+});
+
+test("remove_passkey accepts the longest id WebAuthn allows", async () => {
+  const id = "a".repeat(1364);
+  const world = createWorld({ users: { ada: {} }, passkeys: { "ada-token": [{ CredentialId: id }] } });
+  assert.deepEqual(await world.actions.remove_passkey({ token: "ada-token", credential_id: id }), { id });
 });

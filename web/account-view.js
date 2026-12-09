@@ -70,10 +70,10 @@ function signInCard({ session, profile }) {
 }
 
 function addedDate(passkey) {
-  return new Date(passkey.created_at).toLocaleDateString("en", { dateStyle: "medium" });
+  return new Date(passkey.created_at).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
 }
 
-// Cognito repeats friendly names, so the date added tells two apart.
+// Cognito repeats friendly names, so the time added tells two apart.
 function passkeyTitle(passkey) {
   return `"${passkey.name}", added ${addedDate(passkey)}`;
 }
