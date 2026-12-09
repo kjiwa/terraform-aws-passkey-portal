@@ -673,8 +673,11 @@ run "app_clients_do_not_read_the_recovery_email" {
     error_message = "An app's tokens must not carry the recovery email, and an empty list would allow every attribute."
   }
   assert {
-    condition     = length(aws_cognito_user_pool_client.oidc["docs"].write_attributes) == 0
-    error_message = "An app client writes no attributes."
+    condition = alltrue([
+      for client in concat([aws_cognito_user_pool_client.this], values(aws_cognito_user_pool_client.oidc)) :
+      length(client.write_attributes) > 0 && !contains(client.write_attributes, "email")
+    ])
+    error_message = "No client's token may rewrite the recovery email, and an empty list would allow every attribute."
   }
 }
 

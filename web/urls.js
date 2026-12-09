@@ -1,6 +1,6 @@
 // URLs on the Cognito managed login domain.
 
-const SCOPES = "openid email profile";
+const SCOPES = "openid email profile aws.cognito.signin.user.admin";
 
 function authUrl(config, path, params) {
   return `https://${config.authHost}${path}?${new URLSearchParams(params)}`;
