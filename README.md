@@ -72,7 +72,7 @@ Each person gets a generated mailbox password, kept in SSM under `/<domain>/mail
 
 `add` creates or updates the Cognito user first, then the mailbox, the stored password and the group, so a failed invitation leaves no mailbox behind. Running it again after any failure converges and sends no second invitation. `disable` refuses the last administrator. The Migadu token is cached for five minutes and re-read once on a Migadu 401, so a rotated `migadu_token_version` takes effect without a redeploy.
 
-On the account page people make their own aliases, `<label>.<5 random characters>@<domain>`, up to 100 each. Each is a Migadu identity on their mailbox that receives and sends and cannot sign in. The page and the API list only identities with a dot in the local part. Replying from an alias is up to the mail client.
+On the account page people make their own aliases, `<label>.<5 random characters>@<domain>`, up to 100 each. Each is a Migadu identity on their mailbox that receives and sends and cannot sign in. The page and the API list only identities of that shape, so one made by hand stays out of reach. Which address a reply goes out from is up to the mail client.
 
 `delete` removes the person's identities, the Cognito user, the mailbox and the stored password, and refuses while a Migadu domain alias delivers to the mailbox or when the person is the last administrator. It does not cover CryptPad team membership: remove the person from teams in CryptPad.
 

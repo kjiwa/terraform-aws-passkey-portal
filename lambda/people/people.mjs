@@ -10,8 +10,10 @@ const MAILBOX_FLAGS = {
   may_access_managesieve: true,
   may_access_pop3: false,
 };
-// An alias is an identity on the person's mailbox. Its local part has a dot,
-// which no handle or configured alias has.
+// An alias is an identity on the person's mailbox, named in the shape
+// add_alias generates. Identities of any other shape are not the person's to delete.
+const ALIAS_LOCAL_PART = /^[a-z0-9][a-z0-9-]{0,23}\.[a-z0-9]{5}$/;
+const ALIAS_DELETE_BATCH = 10;
 const ALIAS_LABEL = /^[a-z0-9][a-z0-9-]{0,23}$/;
 const ALIAS_SUFFIX_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
 const ALIAS_SUFFIX_LENGTH = 5;
@@ -237,7 +239,7 @@ export function createPeople({ cognito, ssm, migadu, env, random }) {
 
   async function aliasLocalParts(handle) {
     const identities = await requireMailbox(migadu.listIdentities(handle));
-    return identities.map((identity) => identity.local_part).filter((localPart) => localPart.includes(".")).sort();
+    return identities.map((identity) => identity.local_part).filter((localPart) => ALIAS_LOCAL_PART.test(localPart)).sort();
   }
 
   async function aliases({ handle }) {
@@ -400,8 +402,9 @@ export function createPeople({ cognito, ssm, migadu, env, random }) {
 
   async function removeIdentities(handle) {
     const identities = (await tolerateMissing(migadu.listIdentities(handle))) ?? [];
-    for (const identity of identities) {
-      await tolerateMissing(migadu.deleteIdentity(handle, identity.local_part));
+    for (let start = 0; start < identities.length; start += ALIAS_DELETE_BATCH) {
+      const batch = identities.slice(start, start + ALIAS_DELETE_BATCH);
+      await Promise.all(batch.map((identity) => tolerateMissing(migadu.deleteIdentity(handle, identity.local_part))));
     }
   }
 

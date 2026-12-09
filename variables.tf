@@ -231,6 +231,11 @@ variable "mail_apps" {
   description = "Let people see and replace their mail password for mail apps on the account page; false leaves webmail, and needs people."
   type        = bool
   default     = true
+
+  validation {
+    condition     = var.mail_apps || var.people != null
+    error_message = "Turning mail apps off needs people, because only the people backend enforces it."
+  }
 }
 
 variable "migadu_token" {

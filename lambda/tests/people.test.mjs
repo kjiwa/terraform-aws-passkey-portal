@@ -327,7 +327,7 @@ const withAliases = (identities, options = {}) =>
 const refused = (status, code) => (error) => error.status === status && error.code === code;
 
 test("aliases lists the caller's dotted identities in order and hides the rest", async () => {
-  const world = withAliases({ ada: ["shop.k7f3q", "sales", "bank.a1b2c"], bob: ["news.zzzzz"] });
+  const world = withAliases({ ada: ["shop.k7f3q", "sales", "jane.doe", "bank.a1b2c"], bob: ["news.zzzzz"] });
   assert.deepEqual(await world.actions.aliases({ handle: "ada" }), {
     aliases: [
       { local_part: "bank.a1b2c", address: "bank.a1b2c@example.test" },
@@ -388,6 +388,22 @@ test("alias actions of a person with no mailbox say so", async () => {
   const world = createWorld({ users: { ada: {} } });
   await assert.rejects(world.actions.aliases({ handle: "ada" }), refused(404, "mailbox_not_found"));
   await assert.rejects(world.actions.add_alias({ handle: "ada", label: "shop" }), refused(404, "mailbox_not_found"));
+});
+
+test("delete removes identities several at a time, so many aliases fit the timeout", async () => {
+  const world = withAliases({ ada: Array.from({ length: 30 }, (_, index) => `shop.${String(index).padStart(5, "0")}`) });
+  let running = 0;
+  let most = 0;
+  const original = world.migadu.deleteIdentity;
+  world.migadu.deleteIdentity = async (...input) => {
+    most = Math.max(most, ++running);
+    await new Promise(setImmediate);
+    running -= 1;
+    return original(...input);
+  };
+  await world.actions.delete({ handle: "ada" });
+  assert.equal(world.identities.get("ada").length, 0);
+  assert.equal(most, 10);
 });
 
 test("delete removes every identity before the mailbox", async () => {

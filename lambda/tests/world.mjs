@@ -192,6 +192,7 @@ export function createWorld({ users = {}, admins = [], mailboxes = [], aliases =
 
   let counter = 0;
   const random = (max) => (counter++ * 7 + 3) % max;
+  world.migadu = migadu;
   world.people = createPeople({ cognito, ssm, migadu, env: { ...ENV, ...env }, random });
   world.handler = createHandler({
     getPeople: async () => world.people,

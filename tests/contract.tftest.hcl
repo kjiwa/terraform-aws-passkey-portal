@@ -618,6 +618,19 @@ run "mail_apps_can_be_turned_off" {
   }
 }
 
+run "mail_apps_off_without_people_is_rejected" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    mail_apps = false
+  }
+
+  expect_failures = [var.mail_apps]
+}
+
 run "people_without_a_token_is_rejected" {
   command = plan
   providers = {

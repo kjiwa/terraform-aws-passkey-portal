@@ -255,7 +255,7 @@ function aliasesCard(api) {
     "section",
     { class: "card", "aria-labelledby": "aliases-title" },
     heading,
-    el("p", { class: "hint" }, "Give each site its own address. Mail to it arrives in your inbox, and replies go out from it. Delete one to stop its mail."),
+    el("p", { class: "hint" }, "Give each site its own address. Mail to it arrives in your inbox. Reply from the alias to keep your own address private. Delete one to stop its mail."),
     aliasForm(api, refresh),
     list,
   );
