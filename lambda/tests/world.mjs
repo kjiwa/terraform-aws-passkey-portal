@@ -21,13 +21,14 @@ function userRecord(handle, { status = "CONFIRMED", enabled = true, email = `${h
   };
 }
 
-export function createWorld({ users = {}, admins = [], mailboxes = [], aliases = [], parameters = {} } = {}) {
+export function createWorld({ users = {}, admins = [], mailboxes = [], aliases = [], identities = {}, parameters = {}, env = {} } = {}) {
   const world = {
     calls: [],
     users: new Map(Object.entries(users).map(([handle, options]) => [handle, userRecord(handle, options)])),
     admins: new Set(admins),
     mailboxes: new Map(mailboxes.map((handle) => [handle, { local_part: handle }])),
     aliases,
+    identities: new Map(Object.entries(identities).map(([handle, parts]) => [handle, parts.map((local_part) => ({ local_part }))])),
     parameters: new Map(Object.entries(parameters)),
     mailboxWrites: [],
     createdUserCalls: [],
@@ -142,6 +143,13 @@ export function createWorld({ users = {}, admins = [], mailboxes = [], aliases =
     }),
   };
 
+  const identitiesOf = (handle) => {
+    if (!world.mailboxes.has(handle)) {
+      throw new MigaduError(404);
+    }
+    return world.identities.get(handle) ?? [];
+  };
+
   const migadu = {
     getMailbox: track("migadu.getMailbox", (handle) => {
       if (!world.mailboxes.has(handle)) {
@@ -170,11 +178,22 @@ export function createWorld({ users = {}, admins = [], mailboxes = [], aliases =
     }),
     listMailboxes: track("migadu.listMailboxes", () => [...world.mailboxes.values()]),
     listAliases: track("migadu.listAliases", () => world.aliases),
+    listIdentities: track("migadu.listIdentities", (handle) => identitiesOf(handle)),
+    createIdentity: track("migadu.createIdentity", (handle, fields) => {
+      world.identities.set(handle, [...identitiesOf(handle), fields]);
+      return fields;
+    }),
+    deleteIdentity: track("migadu.deleteIdentity", (handle, localPart) => {
+      const kept = identitiesOf(handle).filter((identity) => identity.local_part !== localPart);
+      world.identities.set(handle, kept);
+      return {};
+    }),
   };
 
   let counter = 0;
   const random = (max) => (counter++ * 7 + 3) % max;
-  world.people = createPeople({ cognito, ssm, migadu, env: ENV, random });
+  world.migadu = migadu;
+  world.people = createPeople({ cognito, ssm, migadu, env: { ...ENV, ...env }, random });
   world.handler = createHandler({
     getPeople: async () => world.people,
     adminGroup: ENV.ADMIN_GROUP,

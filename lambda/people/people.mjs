@@ -1,4 +1,4 @@
-import { generatePassword } from "./password.mjs";
+import { generatePassword, randomString } from "./password.mjs";
 
 const HANDLE = /^[a-z][a-z0-9-]{0,30}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -9,6 +9,22 @@ const MAILBOX_FLAGS = {
   may_access_imap: true,
   may_access_managesieve: true,
   may_access_pop3: false,
+};
+// An alias is an identity on the person's mailbox, named in the shape
+// add_alias generates. Identities of any other shape are not the person's to delete.
+const ALIAS_LOCAL_PART = /^[a-z0-9][a-z0-9-]{0,23}\.[a-z0-9]{5}$/;
+const ALIAS_DELETE_BATCH = 10;
+const ALIAS_LABEL = /^[a-z0-9][a-z0-9-]{0,23}$/;
+const ALIAS_SUFFIX_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
+const ALIAS_SUFFIX_LENGTH = 5;
+const ALIAS_LIMIT = 100;
+const ALIAS_FLAGS = {
+  may_send: true,
+  may_receive: true,
+  may_access_imap: false,
+  may_access_pop3: false,
+  may_access_managesieve: false,
+  password_use: "none",
 };
 const MAIL_ENDPOINTS = {
   imap: "imap.migadu.com:993",
@@ -85,6 +101,7 @@ export function createPeople({ cognito, ssm, migadu, env, random }) {
   const pool = env.USER_POOL_ID;
   const adminGroup = env.ADMIN_GROUP;
   const reserved = new Set(JSON.parse(env.RESERVED_HANDLES ?? "[]"));
+  const mailApps = env.MAIL_APPS !== "false";
   const addressOf = (handle) => `${handle}@${env.DOMAIN}`;
   const parameterOf = (handle) => `${env.MAIL_PARAMETER_PREFIX}/${handle}`;
 
@@ -156,16 +173,20 @@ export function createPeople({ cognito, ssm, migadu, env, random }) {
     });
   }
 
-  async function replaceMailPassword(handle) {
-    const password = generatePassword(random);
+  async function requireMailbox(promise) {
     try {
-      await migadu.updateMailbox(handle, { password, ...MAILBOX_FLAGS });
+      return await promise;
     } catch (error) {
       if (error?.status === 404) {
         throw notFound("mailbox_not_found", "This person has no mailbox.");
       }
       throw error;
     }
+  }
+
+  async function replaceMailPassword(handle) {
+    const password = generatePassword(random);
+    await requireMailbox(migadu.updateMailbox(handle, { password, ...MAILBOX_FLAGS }));
     await storePassword(handle, password);
     return password;
   }
@@ -187,11 +208,18 @@ export function createPeople({ cognito, ssm, migadu, env, random }) {
   async function me({ handle }) {
     requireHandle(handle);
     const admin = (await groupsOf(handle)).some((group) => group.GroupName === adminGroup);
-    return { handle, address: addressOf(handle), admin };
+    return { handle, address: addressOf(handle), admin, mail_apps: mailApps };
+  }
+
+  function requireMailApps() {
+    if (!mailApps) {
+      throw conflict("mail_apps_off", "Mail apps are turned off. Read your mail in webmail.");
+    }
   }
 
   async function mail_password({ handle }) {
     requireHandle(handle);
+    requireMailApps();
     const stored = await tolerateMissing(
       ssm.GetParameter({ Name: parameterOf(handle), WithDecryption: true }),
     );
@@ -203,7 +231,42 @@ export function createPeople({ cognito, ssm, migadu, env, random }) {
 
   async function rotate_mail_password({ handle }) {
     requireHandle(handle);
+    requireMailApps();
     return mailAccess(handle, await replaceMailPassword(handle));
+  }
+
+  const aliasOf = (localPart) => ({ local_part: localPart, address: addressOf(localPart) });
+
+  async function aliasLocalParts(handle) {
+    const identities = await requireMailbox(migadu.listIdentities(handle));
+    return identities.map((identity) => identity.local_part).filter((localPart) => ALIAS_LOCAL_PART.test(localPart)).sort();
+  }
+
+  async function aliases({ handle }) {
+    requireHandle(handle);
+    return { aliases: (await aliasLocalParts(handle)).map(aliasOf) };
+  }
+
+  async function add_alias({ handle, label }) {
+    requireHandle(handle);
+    if (typeof label !== "string" || !ALIAS_LABEL.test(label)) {
+      throw invalid("invalid_label", "A label has up to 24 lowercase letters, digits or hyphens and does not start with a hyphen.");
+    }
+    if ((await aliasLocalParts(handle)).length >= ALIAS_LIMIT) {
+      throw conflict("alias_limit", `You have ${ALIAS_LIMIT} aliases, the most allowed. Delete one first.`);
+    }
+    const localPart = `${label}.${randomString(random, ALIAS_SUFFIX_ALPHABET, ALIAS_SUFFIX_LENGTH)}`;
+    await migadu.createIdentity(handle, { local_part: localPart, name: label, ...ALIAS_FLAGS });
+    return aliasOf(localPart);
+  }
+
+  async function remove_alias({ handle, local_part }) {
+    requireHandle(handle);
+    if (!(await aliasLocalParts(handle)).includes(local_part)) {
+      throw notFound("alias_not_found", "You have no such alias.");
+    }
+    await tolerateMissing(migadu.deleteIdentity(handle, local_part));
+    return aliasOf(local_part);
   }
 
   async function list() {
@@ -337,10 +400,19 @@ export function createPeople({ cognito, ssm, migadu, env, random }) {
     }
   }
 
+  async function removeIdentities(handle) {
+    const identities = (await tolerateMissing(migadu.listIdentities(handle))) ?? [];
+    for (let start = 0; start < identities.length; start += ALIAS_DELETE_BATCH) {
+      const batch = identities.slice(start, start + ALIAS_DELETE_BATCH);
+      await Promise.all(batch.map((identity) => tolerateMissing(migadu.deleteIdentity(handle, identity.local_part))));
+    }
+  }
+
   async function remove({ handle }) {
     requireHandle(handle);
     await refuseAliasTarget(handle);
     await refuseLastAdmin(handle);
+    await removeIdentities(handle);
     await tolerateMissing(userCall("AdminDeleteUser", handle));
     await tolerateMissing(migadu.deleteMailbox(handle));
     await tolerateMissing(ssm.DeleteParameter({ Name: parameterOf(handle) }));
@@ -354,6 +426,9 @@ export function createPeople({ cognito, ssm, migadu, env, random }) {
       me,
       mail_password,
       rotate_mail_password,
+      aliases,
+      add_alias,
+      remove_alias,
       list,
       add,
       resend,

@@ -39,7 +39,7 @@ test("an admin reaches the people routes with either claim form", async () => {
 test("GET /api/me reports the token's own handle", async () => {
   const world = seeded();
   const response = await world.http("GET", "/api/me", { claims: memberClaims("ada") });
-  assert.deepEqual(body(response), { handle: "ada", address: "ada@example.test", admin: false });
+  assert.deepEqual(body(response), { handle: "ada", address: "ada@example.test", admin: false, mail_apps: true });
 });
 
 test("a non-admin gets 401 admin_required on every people route", async () => {
@@ -115,7 +115,7 @@ test("direct invoke runs an action on IAM trust alone", async () => {
   const world = seeded();
   const result = await world.invoke("add", { handle: "cy", recovery_email: "cy@recovery.test" });
   assert.equal(result.created, true);
-  assert.deepEqual(await world.invoke("me", { handle: "root" }), { handle: "root", address: "root@example.test", admin: true });
+  assert.deepEqual(await world.invoke("me", { handle: "root" }), { handle: "root", address: "root@example.test", admin: true, mail_apps: true });
   assert.equal((await world.invoke("rotate_mail_password", { handle: "ada" })).address, "ada@example.test");
   assert.equal(world.calls.includes("cognito.AdminListGroupsForUser"), true);
 });
@@ -285,4 +285,19 @@ test("direct invoke does not check whether the person is enabled", async () => {
   const world = seeded();
   world.users.get("ada").Enabled = false;
   assert.equal((await world.invoke("me", { handle: "ada" })).handle, "ada");
+});
+
+test("alias routes act on the caller, whatever handle the request names", async () => {
+  const world = createWorld({ users: { ada: {}, bob: {} }, mailboxes: ["ada", "bob"], identities: { bob: ["news.zzzzz"] } });
+  const claims = memberClaims("ada");
+  const added = await world.http("POST", "/api/me/aliases", { claims, body: { label: "shop", handle: "bob" } });
+  assert.equal(added.statusCode, 200);
+  const { local_part } = body(added);
+  assert.deepEqual(world.identities.get("ada").map((identity) => identity.local_part), [local_part]);
+  assert.equal(body(await world.http("GET", "/api/me/aliases", { claims })).aliases.length, 1);
+  const foreign = await world.http("DELETE", "/api/me/aliases/news.zzzzz", { claims, body: { handle: "bob" } });
+  assert.equal(foreign.statusCode, 404);
+  assert.equal(world.identities.get("bob").length, 1);
+  assert.equal((await world.http("DELETE", `/api/me/aliases/${local_part}`, { claims })).statusCode, 200);
+  assert.deepEqual(world.identities.get("ada"), []);
 });

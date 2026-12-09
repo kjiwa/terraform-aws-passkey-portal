@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { fieldForError, validatePerson } from "../validate.js";
+import { fieldForError, labelError, validatePerson } from "../validate.js";
 
 test("a well-formed person has no errors", () => {
   assert.deepEqual(validatePerson({ handle: "ada-1", email: "ada@recovery.test" }), {});
@@ -30,4 +30,13 @@ test("server error codes map to the field they describe", () => {
   assert.equal(fieldForError("alias_conflict"), "handle");
   assert.equal(fieldForError("invalid_email"), "email");
   assert.equal(fieldForError("upstream_failure"), null);
+});
+
+test("alias labels must match the server's pattern", () => {
+  for (const label of ["a", "7", "shop-", "a".repeat(24)]) {
+    assert.equal(labelError(label), "", label);
+  }
+  for (const label of ["", "-shop", "Shop", "sh.op", "sh op", "a".repeat(25)]) {
+    assert.notEqual(labelError(label), "", label);
+  }
 });

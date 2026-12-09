@@ -146,3 +146,18 @@ test("each function maps to its route", async () => {
   assert.equal(add.headers["Content-Type"], "application/json");
   assert.deepEqual(JSON.parse(add.body), { handle: "ada", recovery_email: "a@example.test", admin: false });
 });
+
+test("alias calls use the caller's own routes", async () => {
+  const { api, calls } = build(reply(200, {}));
+  await api.aliases();
+  await api.addAlias("shop");
+  await api.removeAlias("shop.k7f3q");
+  assert.deepEqual(
+    calls.requests.map(({ path, init }) => [init.method, path, init.body]),
+    [
+      ["GET", "/api/me/aliases", undefined],
+      ["POST", "/api/me/aliases", JSON.stringify({ label: "shop" })],
+      ["DELETE", "/api/me/aliases/shop.k7f3q", undefined],
+    ],
+  );
+});

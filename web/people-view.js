@@ -22,11 +22,13 @@ const ACTIONS = {
     label: "Disable",
     run: (api, handle) => api.disable(handle),
     done: (handle) => `${quote(handle)} is disabled.`,
-    confirm: (handle) => ({
+    confirm: (handle, { mailApps }) => ({
       title: `Disable ${quote(handle)}?`,
       paragraphs: [
         `${quote(handle)} can no longer sign in, and is signed out everywhere.`,
-        "Their mail password is replaced, so mail apps and webmail stop working until you enable them and they copy the new password from their account page.",
+        mailApps
+          ? "Their mail password is replaced, so mail apps and webmail stop working until you enable them and they copy the new password from their account page."
+          : "Their mail password is replaced, so webmail stops working until you enable them.",
       ],
       confirmLabel: "Disable",
     }),
@@ -106,13 +108,13 @@ function countText(count) {
   return count === 1 ? "1 person has an account here." : `${count} people have an account here.`;
 }
 
-export function createPeopleView({ api }) {
+export function createPeopleView({ api, mailApps }) {
   const body = byId("people-body");
   const count = byId("people-count");
 
   async function perform(person, key) {
     const action = ACTIONS[key];
-    if (action.confirm && !(await confirmAction(action.confirm(person.handle)))) {
+    if (action.confirm && !(await confirmAction(action.confirm(person.handle, { mailApps })))) {
       return;
     }
     try {

@@ -91,3 +91,12 @@ test("a second 401 is reported without a third attempt", async () => {
   await assert.rejects(state.migadu.getMailbox("ada"), (error) => error.status === 401);
   assert.equal(state.fetches.length, 2);
 });
+
+test("identities live under their mailbox", async () => {
+  const { requests, migadu } = client((init) => (init.method === "GET" ? reply(200, { identities: [{ local_part: "shop.k7f3q" }] }) : reply(200, {})));
+  assert.deepEqual(await migadu.listIdentities("ada"), [{ local_part: "shop.k7f3q" }]);
+  await migadu.createIdentity("ada", { local_part: "shop.k7f3q" });
+  await migadu.deleteIdentity("ada", "shop.k7f3q");
+  const base = "https://api.migadu.com/v1/domains/example.test/mailboxes/ada/identities";
+  assert.deepEqual(requests.map(({ method, url }) => [method, url]), [["GET", base], ["POST", base], ["DELETE", `${base}/shop.k7f3q`]]);
+});
