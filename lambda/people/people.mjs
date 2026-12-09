@@ -54,15 +54,24 @@ export function asPeopleError(error) {
   if (error?.name === "UserNotFoundException") {
     return notFound("user_not_found", "No such person.");
   }
-  // A token issued without the self-service scope is replaced by signing in again.
+  return new PeopleError(502, "upstream_failure", "A backing service failed. Try again.");
+}
+
+// For calls made with the caller's own token. A token issued without the
+// self-service scope is replaced by signing in again.
+function asPasskeyError(error) {
   if (error?.name === "NotAuthorizedException") {
     return new PeopleError(401, "unauthorized", "Sign in again.");
   }
   if (error?.name === "ResourceNotFoundException") {
     return notFound("passkey_not_found", "You have no such passkey.");
   }
-  return new PeopleError(502, "upstream_failure", "A backing service failed. Try again.");
+  return error;
 }
+
+const rethrowAsPasskeyError = (error) => {
+  throw asPasskeyError(error);
+};
 
 function isMissing(error) {
   return error?.status === 404 || MISSING.includes(error?.name);
@@ -286,7 +295,9 @@ export function createPeople({ cognito, ssm, migadu, env, random }) {
   });
 
   async function passkeys({ token }) {
-    const { Credentials = [] } = await cognito.ListWebAuthnCredentials({ AccessToken: token, MaxResults: PASSKEY_LIMIT });
+    const { Credentials = [] } = await cognito
+      .ListWebAuthnCredentials({ AccessToken: token, MaxResults: PASSKEY_LIMIT })
+      .catch(rethrowAsPasskeyError);
     return { passkeys: Credentials.map(passkeyOf) };
   }
 
@@ -294,7 +305,7 @@ export function createPeople({ cognito, ssm, migadu, env, random }) {
     if (typeof credential_id !== "string" || !CREDENTIAL_ID.test(credential_id)) {
       throw invalid("invalid_credential", "That is not a passkey id.");
     }
-    await cognito.DeleteWebAuthnCredential({ AccessToken: token, CredentialId: credential_id });
+    await cognito.DeleteWebAuthnCredential({ AccessToken: token, CredentialId: credential_id }).catch(rethrowAsPasskeyError);
     return { id: credential_id };
   }
 

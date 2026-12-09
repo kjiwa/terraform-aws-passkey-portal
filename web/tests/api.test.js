@@ -161,3 +161,9 @@ test("alias calls use the caller's own routes", async () => {
     ],
   );
 });
+
+test("a passkey id is encoded into its delete route", async () => {
+  const { api, calls } = build(reply(200, {}));
+  await api.removePasskey("two_-=");
+  assert.deepEqual(calls.requests.map(({ path, init }) => `${init.method} ${path}`), ["DELETE /api/me/passkeys/two_-%3D"]);
+});

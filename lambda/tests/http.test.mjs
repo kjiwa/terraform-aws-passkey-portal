@@ -334,3 +334,26 @@ test("a disabled person cannot reach the passkey routes", async () => {
   assert.equal(body(response).error.code, "account_disabled");
   assert.equal(world.calls.includes("cognito.ListWebAuthnCredentials"), false);
 });
+
+test("only the passkey actions read Cognito's refusals as the person's own", async () => {
+  const world = createWorld({ users: { ada: {}, bob: {} }, admins: ["ada"] });
+  for (const name of ["NotAuthorizedException", "ResourceNotFoundException"]) {
+    world.failures.set("cognito.AdminAddUserToGroup", Object.assign(new Error(name), { name }));
+    const response = await world.http("PUT", "/api/people/bob/admin", { claims: { username: "ada", "cognito:groups": "[admins]" } });
+    assert.deepEqual([response.statusCode, body(response).error.code], [502, "upstream_failure"], name);
+  }
+});
+
+test("a passkey id arrives URL-decoded", async () => {
+  const world = createWorld({ users: { ada: {} }, passkeys: { "ada-token": [{ CredentialId: "two=", CreatedAt: new Date(0) }] } });
+  const options = { claims: memberClaims("ada"), token: "ada-token" };
+  assert.equal((await world.http("DELETE", "/api/me/passkeys/two%3D", options)).statusCode, 200);
+  assert.deepEqual(world.passkeys.get("ada-token"), []);
+});
+
+test("a malformed passkey id encoding is 400 invalid_credential", async () => {
+  const world = createWorld({ users: { ada: {} }, passkeys: { "ada-token": [] } });
+  const response = await world.http("DELETE", "/api/me/passkeys/%E0%A4%A", { claims: memberClaims("ada"), token: "ada-token" });
+  assert.deepEqual([response.statusCode, body(response).error.code], [400, "invalid_credential"]);
+  assert.equal(world.calls.includes("cognito.DeleteWebAuthnCredential"), false);
+});

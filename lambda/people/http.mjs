@@ -11,6 +11,15 @@ export const SELF_ACTIONS = new Set([
   "remove_passkey",
 ]);
 
+// Malformed encoding yields no value, which the action refuses.
+function decodeSegment(segment) {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return undefined;
+  }
+}
+
 const ROUTES = [
   ["GET", /^\/api\/me$/, () => ({ action: "me" })],
   ["GET", /^\/api\/me\/mail-password$/, () => ({ action: "mail_password" })],
@@ -19,7 +28,7 @@ const ROUTES = [
   ["POST", /^\/api\/me\/aliases$/, (_match, body) => ({ action: "add_alias", args: body })],
   ["DELETE", /^\/api\/me\/aliases\/([^/]+)$/, (match) => ({ action: "remove_alias", args: { local_part: match[1] } })],
   ["GET", /^\/api\/me\/passkeys$/, () => ({ action: "passkeys" })],
-  ["DELETE", /^\/api\/me\/passkeys\/([^/]+)$/, (match) => ({ action: "remove_passkey", args: { credential_id: match[1] } })],
+  ["DELETE", /^\/api\/me\/passkeys\/([^/]+)$/, (match) => ({ action: "remove_passkey", args: { credential_id: decodeSegment(match[1]) } })],
   ["GET", /^\/api\/people$/, () => ({ action: "list" })],
   ["POST", /^\/api\/people$/, (_match, body) => ({ action: "add", args: body })],
   ["POST", /^\/api\/people\/([^/]+)\/(resend|reset|disable|enable)$/, (match) => ({ action: match[2], args: { handle: match[1] } })],

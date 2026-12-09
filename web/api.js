@@ -82,6 +82,7 @@ export function createApi({ fetchFn = fetch, getToken, onExpired }) {
     aliases: () => call("GET", "/api/me/aliases"),
     addAlias: (label) => call("POST", "/api/me/aliases", { label }),
     removeAlias: (localPart) => call("DELETE", `/api/me/aliases/${encodeURIComponent(localPart)}`),
+    removePasskey: (id) => call("DELETE", `/api/me/passkeys/${encodeURIComponent(id)}`),
     listPeople: () => call("GET", "/api/people"),
     addPerson: (details) => call("POST", "/api/people", details),
     resend: (handle) => call("POST", `${person(handle)}/resend`),
