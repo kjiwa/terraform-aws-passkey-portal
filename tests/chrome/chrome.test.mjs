@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { chromium } from "playwright";
-import { ALIASES, APPS, fakeSession, serve, STATUS_URL } from "./serve.mjs";
+import { ALIASES, APPS, fakeSession, PASSKEYS, serve, STATUS_URL } from "./serve.mjs";
 
 const WIDTHS = [393, 1280];
 const SCHEMES = ["light", "dark"];
@@ -133,6 +133,67 @@ test("deleting an alias warns that its mail bounces", async () => {
   await page.goto(`${server.url}/#/account`);
   await page.getByRole("button", { name: `Delete ${ALIASES[0].address}` }).click();
   assert.equal(await page.locator("#confirm-body").innerText(), `Mail sent to ${ALIASES[0].address} will bounce.`);
+});
+
+// Opens Account with the passkey API answered by `reply`, recording each call.
+async function openPasskeys(reply, width = 320) {
+  const page = await open({ width, scheme: "light", signedIn: true });
+  const calls = [];
+  await page.route("**/api/me/passkeys**", (route) => {
+    const request = route.request();
+    calls.push(`${request.method()} ${new URL(request.url()).pathname}`);
+    return route.fulfill(reply(request.method(), calls));
+  });
+  await page.goto(`${server.url}/#/account`);
+  await page.waitForSelector("#passkeys-title");
+  return { page, calls, card: page.locator('section[aria-labelledby="passkeys-title"]') };
+}
+
+test("the passkeys card lists each passkey and wraps a long name", async () => {
+  const { card } = await openPasskeys(() => ({ json: { passkeys: PASSKEYS } }));
+  await card.getByText(PASSKEYS[1].name, { exact: true }).waitFor();
+  assert.deepEqual(await card.locator("dt").allInnerTexts(), PASSKEYS.map((passkey) => passkey.name));
+  assert.equal(await card.getByText(/^Added .*2026/).count(), 2);
+  for (const node of await card.locator("dt, dd").all()) {
+    assert.ok(await node.evaluate((el) => el.scrollWidth <= el.clientWidth), "passkey row wraps");
+  }
+  assert.equal(await card.getByRole("link", { name: "Add a passkey" }).count(), 1);
+});
+
+test("deleting a passkey confirms, calls the API and moves focus to the card heading", async () => {
+  const { page, calls, card } = await openPasskeys((method, seen) => {
+    if (method === "DELETE") {
+      return { json: { id: PASSKEYS[1].id } };
+    }
+    return { json: { passkeys: seen.some((call) => call.startsWith("DELETE")) ? PASSKEYS.slice(0, 1) : PASSKEYS } };
+  });
+  await card.getByRole("button", { name: `Delete passkey "${PASSKEYS[1].name}"` }).click();
+  assert.equal(await page.locator("#confirm-title").innerText(), "Delete this passkey?");
+  assert.deepEqual(await page.locator("#confirm-body p").allInnerTexts(), [
+    "It stops signing you in here. Remove it from the password manager or device that holds it too.",
+    "You can still sign in with your password.",
+  ]);
+  await page.locator("#confirm-ok").click();
+  await page.waitForFunction(() => document.activeElement.id === "passkeys-title");
+  assert.deepEqual(calls, ["GET /api/me/passkeys", "DELETE /api/me/passkeys/long_two%3D", "GET /api/me/passkeys"]);
+  assert.equal(await card.locator("dt").count(), 1);
+});
+
+test("without passkeys the card says the password signs you in", async () => {
+  const { card } = await openPasskeys(() => ({ json: { passkeys: [] } }));
+  await card.getByText("No passkeys yet. You sign in with your password.").waitFor();
+  assert.equal(await card.getByRole("link", { name: "Add a passkey" }).count(), 1);
+});
+
+test("a failed passkey list offers a retry", async () => {
+  const message = "A backing service failed. Try again.";
+  const { calls, card } = await openPasskeys((_method, seen) =>
+    seen.length === 1 ? { status: 502, json: { error: { code: "upstream_failure", message } } } : { json: { passkeys: PASSKEYS } },
+  );
+  await card.getByRole("alert").getByText(message).waitFor();
+  await card.getByRole("button", { name: "Try again" }).click();
+  await card.getByText(PASSKEYS[0].name, { exact: true }).waitFor();
+  assert.equal(calls.length, 2);
 });
 
 test("the kit file is self-contained and portable", async () => {
