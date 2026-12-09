@@ -26,7 +26,9 @@ const ACTIONS = {
       title: `Disable ${quote(handle)}?`,
       paragraphs: [
         `${quote(handle)} can no longer sign in, and is signed out everywhere.`,
-        `Their mail password is replaced, so mail apps and webmail stop working until you enable them${mailApps ? " and they copy the new password from their account page" : ""}.`,
+        mailApps
+          ? "Their mail password is replaced, so mail apps and webmail stop working until you enable them and they copy the new password from their account page."
+          : "Their mail password is replaced, so webmail stops working until you enable them.",
       ],
       confirmLabel: "Disable",
     }),

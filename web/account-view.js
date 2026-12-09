@@ -189,16 +189,28 @@ function aliasForm(api, onAdded) {
   return form;
 }
 
+async function copyAddress(address) {
+  clearNotices();
+  try {
+    await navigator.clipboard.writeText(address);
+    announce(`Copied ${address}.`);
+  } catch {
+    showProblem("Could not copy. Select the address and copy it by hand.");
+  }
+}
+
 function aliasList(aliases, onDelete) {
   if (aliases.length === 0) {
     return el("p", { class: "hint" }, "No aliases yet.");
   }
   return facts(
     aliases.map((alias) => {
+      const copy = el("button", { type: "button", class: "button", "aria-label": `Copy ${alias.address}` }, "Copy");
+      copy.addEventListener("click", () => copyAddress(alias.address));
       const remove = el("button", { type: "button", class: "button", "aria-label": `Delete ${alias.address}` }, "Delete");
       remove.addEventListener("click", () => onDelete(alias));
       const label = alias.local_part.slice(0, alias.local_part.lastIndexOf("."));
-      return [label, el("div", { class: "alias" }, el("span", {}, alias.address), remove)];
+      return [label, el("div", { class: "alias" }, el("span", {}, alias.address), el("span", { class: "alias-actions" }, copy, remove))];
     }),
   );
 }
