@@ -13,7 +13,7 @@ test("authorizeUrl carries the PKCE challenge and state", () => {
     response_type: "code",
     client_id: "client123",
     redirect_uri: redirect,
-    scope: "openid email profile",
+    scope: "openid email profile aws.cognito.signin.user.admin",
     state: "s1",
     code_challenge: "c1",
     code_challenge_method: "S256",
@@ -40,6 +40,6 @@ test("passkeyUrl uses the managed login passkey page with the authorize paramete
     response_type: "code",
     client_id: "client123",
     redirect_uri: redirect,
-    scope: "openid email profile",
+    scope: "openid email profile aws.cognito.signin.user.admin",
   });
 });

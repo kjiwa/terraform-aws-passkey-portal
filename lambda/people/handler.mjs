@@ -16,8 +16,10 @@ const COGNITO_OPERATIONS = [
   "AdminResetUserPassword",
   "AdminUpdateUserAttributes",
   "AdminUserGlobalSignOut",
+  "DeleteWebAuthnCredential",
   "ListUsers",
   "ListUsersInGroup",
+  "ListWebAuthnCredentials",
 ];
 const SSM_OPERATIONS = ["DeleteParameter", "GetParameter", "PutParameter"];
 
@@ -72,7 +74,7 @@ async function runHttp(people, event, adminGroup) {
   const { action, args, caller } = parseRequest(event, adminGroup);
   if (SELF_ACTIONS.has(action)) {
     await people.requireEnabled(caller.handle);
-    return people.actions[action]({ ...args, handle: caller.handle });
+    return people.actions[action]({ ...args, handle: caller.handle, token: caller.token });
   }
   await people.requireAdmin(caller.handle, caller.admin);
   return people.actions[action](args);

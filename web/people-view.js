@@ -111,6 +111,7 @@ function countText(count) {
 export function createPeopleView({ api, mailApps }) {
   const body = byId("people-body");
   const count = byId("people-count");
+  const focusHeading = () => document.querySelector("#people h1").focus();
 
   async function perform(person, key) {
     const action = ACTIONS[key];
@@ -136,7 +137,12 @@ export function createPeopleView({ api, mailApps }) {
     body.replaceChildren(el("ul", { class: "rows" }, ...sorted.map((person) => row(person, perform))));
     if (focusHandle) {
       const target = [...body.querySelectorAll(".row")].find((item) => item.dataset.handle === focusHandle);
-      (target?.querySelector(".menu-trigger") ?? document.querySelector("#people h1")).focus();
+      const trigger = target?.querySelector(".menu-trigger");
+      if (trigger) {
+        trigger.focus();
+      } else {
+        focusHeading();
+      }
     }
   }
 
@@ -145,7 +151,12 @@ export function createPeopleView({ api, mailApps }) {
     try {
       render((await api.listPeople()).people, focusHandle);
     } catch (error) {
-      body.replaceChildren(errorState(error.message, () => load()));
+      body.replaceChildren(
+        errorState(error.message, () => {
+          focusHeading();
+          load();
+        }),
+      );
     }
   }
 

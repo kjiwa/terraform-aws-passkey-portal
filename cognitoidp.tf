@@ -86,11 +86,12 @@ resource "aws_cognito_user_pool_client" "this" {
   explicit_auth_flows                  = ["ALLOW_USER_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"]
   allowed_oauth_flows                  = ["code"]
   allowed_oauth_flows_user_pool_client = true
-  allowed_oauth_scopes                 = ["openid", "email", "profile"]
+  allowed_oauth_scopes                 = ["openid", "email", "profile", "aws.cognito.signin.user.admin"]
   supported_identity_providers         = ["COGNITO"]
   callback_urls                        = [local.portal_url]
   logout_urls                          = [local.portal_url]
   prevent_user_existence_errors        = "ENABLED"
+  write_attributes                     = local.client_write_attributes
   enable_token_revocation              = true
 
   id_token_validity      = local.token_validity.id
@@ -123,7 +124,7 @@ resource "aws_cognito_user_pool_client" "oidc" {
   logout_urls                          = each.value.logout_urls
   prevent_user_existence_errors        = "ENABLED"
   read_attributes                      = local.oidc_read_attributes
-  write_attributes                     = []
+  write_attributes                     = local.client_write_attributes
   enable_token_revocation              = true
 
   id_token_validity      = local.token_validity.id

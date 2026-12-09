@@ -35,6 +35,11 @@ function contentSecurityPolicy() {
 
 export const ALIASES = ["shop.k7f3q", `${"a".repeat(24)}.zz9zz`].map((local_part) => ({ local_part, address: `${local_part}@example.com` }));
 
+export const PASSKEYS = [
+  { id: "short-one", name: "KeePassDX", created_at: "2026-01-15T12:00:00.000Z", attachment: "cross-platform" },
+  { id: "long_two=", name: `Security key ${"inthedrawerbythefrontdoor".repeat(5)}`, created_at: "2026-03-20T12:00:00.000Z", attachment: null },
+];
+
 function fixture(path, apps, mailApps) {
   const json = (value) => ["json", JSON.stringify(value)];
   const icon = () => ["svg", readFileSync(`${ROOT}/web/brand/icon.svg`)];
@@ -42,6 +47,7 @@ function fixture(path, apps, mailApps) {
     "/config.json": () => json({ authHost: AUTH, clientId: "client123", apps }),
     "/api/me": () => json({ admin: true, address: `${HANDLE}@example.com`, mail_apps: mailApps }),
     "/api/me/aliases": () => json({ aliases: ALIASES }),
+    "/api/me/passkeys": () => json({ passkeys: PASSKEYS }),
     "/api/me/mail-password": () => json({ address: `${HANDLE}@example.com`, password: "x".repeat(64), imap: "imap.example.net:993", smtp: "smtp.example.net:465", dav: "dav.example.net:443" }),
     "/api/people": () => json({ people: PEOPLE }),
     "/fonts.css": () => ["css", ""],

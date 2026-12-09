@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { parseGroups } from "../people/http.mjs";
+import { parseGroups, parseRequest } from "../people/http.mjs";
 import { MigaduError } from "../people/migadu.mjs";
 import { adminClaims, createWorld, memberClaims } from "./world.mjs";
 
@@ -300,4 +300,60 @@ test("alias routes act on the caller, whatever handle the request names", async 
   assert.equal(world.identities.get("bob").length, 1);
   assert.equal((await world.http("DELETE", `/api/me/aliases/${local_part}`, { claims })).statusCode, 200);
   assert.deepEqual(world.identities.get("ada"), []);
+});
+
+const passkeyEvent = (method, rawPath, headers) => ({
+  rawPath,
+  headers,
+  requestContext: { http: { method }, authorizer: { jwt: { claims: memberClaims("ada") } } },
+});
+
+test("passkey routes map to their actions and carry the bearer token", () => {
+  const list = parseRequest(passkeyEvent("GET", "/api/me/passkeys", { authorization: "Bearer abc.def" }), "admins");
+  assert.deepEqual([list.action, list.args, list.caller.token], ["passkeys", {}, "abc.def"]);
+  const remove = parseRequest(passkeyEvent("DELETE", "/api/me/passkeys/one", { authorization: "abc.def" }), "admins");
+  assert.deepEqual([remove.action, remove.args, remove.caller.token], ["remove_passkey", { credential_id: "one" }, "abc.def"]);
+});
+
+test("passkey routes act with the caller's token, whatever the request body names", async () => {
+  const world = createWorld({
+    users: { ada: {} },
+    passkeys: { "ada-token": [{ CredentialId: "one", CreatedAt: new Date(0) }], "bob-token": [{ CredentialId: "two", CreatedAt: new Date(0) }] },
+  });
+  const options = { claims: memberClaims("ada"), token: "ada-token", body: { token: "bob-token" } };
+  const listed = await world.http("GET", "/api/me/passkeys", options);
+  assert.deepEqual(body(listed).passkeys.map((passkey) => passkey.id), ["one"]);
+  assert.equal((await world.http("DELETE", "/api/me/passkeys/one", options)).statusCode, 200);
+  assert.deepEqual(world.passkeys.get("ada-token"), []);
+  assert.equal(world.passkeys.get("bob-token").length, 1);
+});
+
+test("a disabled person cannot reach the passkey routes", async () => {
+  const world = createWorld({ users: { ada: { enabled: false } }, passkeys: { "ada-token": [] } });
+  const response = await world.http("GET", "/api/me/passkeys", { claims: memberClaims("ada"), token: "ada-token" });
+  assert.equal(body(response).error.code, "account_disabled");
+  assert.equal(world.calls.includes("cognito.ListWebAuthnCredentials"), false);
+});
+
+test("only the passkey actions read Cognito's refusals as the person's own", async () => {
+  const world = createWorld({ users: { ada: {}, bob: {} }, admins: ["ada"] });
+  for (const name of ["NotAuthorizedException", "ResourceNotFoundException"]) {
+    world.failures.set("cognito.AdminAddUserToGroup", Object.assign(new Error(name), { name }));
+    const response = await world.http("PUT", "/api/people/bob/admin", { claims: { username: "ada", "cognito:groups": "[admins]" } });
+    assert.deepEqual([response.statusCode, body(response).error.code], [502, "upstream_failure"], name);
+  }
+});
+
+test("a passkey id arrives URL-decoded", async () => {
+  const world = createWorld({ users: { ada: {} }, passkeys: { "ada-token": [{ CredentialId: "two=", CreatedAt: new Date(0) }] } });
+  const options = { claims: memberClaims("ada"), token: "ada-token" };
+  assert.equal((await world.http("DELETE", "/api/me/passkeys/two%3D", options)).statusCode, 200);
+  assert.deepEqual(world.passkeys.get("ada-token"), []);
+});
+
+test("a malformed passkey id encoding is 400 invalid_credential", async () => {
+  const world = createWorld({ users: { ada: {} }, passkeys: { "ada-token": [] } });
+  const response = await world.http("DELETE", "/api/me/passkeys/%E0%A4%A", { claims: memberClaims("ada"), token: "ada-token" });
+  assert.deepEqual([response.statusCode, body(response).error.code], [400, "invalid_credential"]);
+  assert.equal(world.calls.includes("cognito.DeleteWebAuthnCredential"), false);
 });

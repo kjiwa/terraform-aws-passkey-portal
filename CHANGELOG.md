@@ -2,6 +2,25 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.15.0] - 2026-12-08
+
+### Added
+
+- A Passkeys card on the account page lists and deletes the person's own passkeys, through `GET /api/me/passkeys` and `DELETE /api/me/passkeys/<id>`.
+
+### Changed
+
+- The portal client adds the `aws.cognito.signin.user.admin` scope. A token issued before the upgrade gets 401 from the passkey routes until the person signs in again.
+- The "Add a passkey" link and the webmail security key note move from the sign-in card to the Passkeys card.
+
+### Fixed
+
+- Retrying a failed alias list, mail card or People view moves focus to its heading.
+
+### Security
+
+- App clients declared `write_attributes = []`, which Cognito treats as unrestricted, so a signed-in person's token could change the account email. Every client now allows only `zoneinfo`.
+
 ## [0.14.0] - 2026-12-08
 
 ### Added

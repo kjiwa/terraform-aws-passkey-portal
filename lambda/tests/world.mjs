@@ -21,7 +21,7 @@ function userRecord(handle, { status = "CONFIRMED", enabled = true, email = `${h
   };
 }
 
-export function createWorld({ users = {}, admins = [], mailboxes = [], aliases = [], identities = {}, parameters = {}, env = {} } = {}) {
+export function createWorld({ users = {}, admins = [], mailboxes = [], aliases = [], identities = {}, parameters = {}, passkeys = {}, env = {} } = {}) {
   const world = {
     calls: [],
     users: new Map(Object.entries(users).map(([handle, options]) => [handle, userRecord(handle, options)])),
@@ -30,6 +30,7 @@ export function createWorld({ users = {}, admins = [], mailboxes = [], aliases =
     aliases,
     identities: new Map(Object.entries(identities).map(([handle, parts]) => [handle, parts.map((local_part) => ({ local_part }))])),
     parameters: new Map(Object.entries(parameters)),
+    passkeys: new Map(Object.entries(passkeys)),
     mailboxWrites: [],
     createdUserCalls: [],
     failures: new Map(),
@@ -56,7 +57,28 @@ export function createWorld({ users = {}, admins = [], mailboxes = [], aliases =
     return user;
   };
 
+  // A token absent from passkeys stands for one issued without the self-service scope.
+  const passkeysOf = (input) => {
+    const credentials = world.passkeys.get(input.AccessToken);
+    if (!credentials) {
+      throw notFound("NotAuthorizedException");
+    }
+    return credentials;
+  };
+
   const cognito = {
+    ListWebAuthnCredentials: track("cognito.ListWebAuthnCredentials", (input) => ({
+      Credentials: passkeysOf(input).slice(0, input.MaxResults),
+    })),
+    DeleteWebAuthnCredential: track("cognito.DeleteWebAuthnCredential", (input) => {
+      const credentials = passkeysOf(input);
+      const kept = credentials.filter((credential) => credential.CredentialId !== input.CredentialId);
+      if (kept.length === credentials.length) {
+        throw notFound("ResourceNotFoundException");
+      }
+      world.passkeys.set(input.AccessToken, kept);
+      return {};
+    }),
     AdminGetUser: track("cognito.AdminGetUser", (input) => requireUser(input)),
     AdminCreateUser: track("cognito.AdminCreateUser", (input) => {
       world.createdUserCalls.push(input);
@@ -201,9 +223,10 @@ export function createWorld({ users = {}, admins = [], mailboxes = [], aliases =
   });
   world.actions = world.people.actions;
   world.invoke = (action, args = {}) => world.handler({ action, args });
-  world.http = (method, path, { claims, body } = {}) =>
+  world.http = (method, path, { claims, body, token } = {}) =>
     world.handler({
       rawPath: path,
+      headers: token === undefined ? {} : { authorization: `Bearer ${token}` },
       requestContext: { http: { method }, authorizer: claims ? { jwt: { claims } } : undefined },
       body: body === undefined ? undefined : JSON.stringify(body),
     });

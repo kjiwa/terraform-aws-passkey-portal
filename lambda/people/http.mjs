@@ -1,6 +1,24 @@
 import { PeopleError } from "./people.mjs";
 
-export const SELF_ACTIONS = new Set(["me", "mail_password", "rotate_mail_password", "aliases", "add_alias", "remove_alias"]);
+export const SELF_ACTIONS = new Set([
+  "me",
+  "mail_password",
+  "rotate_mail_password",
+  "aliases",
+  "add_alias",
+  "remove_alias",
+  "passkeys",
+  "remove_passkey",
+]);
+
+// Malformed encoding yields no value, which the action refuses.
+function decodeSegment(segment) {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return undefined;
+  }
+}
 
 const ROUTES = [
   ["GET", /^\/api\/me$/, () => ({ action: "me" })],
@@ -9,6 +27,8 @@ const ROUTES = [
   ["GET", /^\/api\/me\/aliases$/, () => ({ action: "aliases" })],
   ["POST", /^\/api\/me\/aliases$/, (_match, body) => ({ action: "add_alias", args: body })],
   ["DELETE", /^\/api\/me\/aliases\/([^/]+)$/, (match) => ({ action: "remove_alias", args: { local_part: match[1] } })],
+  ["GET", /^\/api\/me\/passkeys$/, () => ({ action: "passkeys" })],
+  ["DELETE", /^\/api\/me\/passkeys\/([^/]+)$/, (match) => ({ action: "remove_passkey", args: { credential_id: decodeSegment(match[1]) } })],
   ["GET", /^\/api\/people$/, () => ({ action: "list" })],
   ["POST", /^\/api\/people$/, (_match, body) => ({ action: "add", args: body })],
   ["POST", /^\/api\/people\/([^/]+)\/(resend|reset|disable|enable)$/, (match) => ({ action: match[2], args: { handle: match[1] } })],
@@ -59,6 +79,7 @@ function parseCaller(event, adminGroup) {
   return {
     handle: claims.username,
     admin: parseGroups(claims["cognito:groups"]).includes(adminGroup),
+    token: event.headers?.authorization?.replace(/^Bearer /, ""),
   };
 }
 

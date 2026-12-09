@@ -21,6 +21,10 @@ locals {
   # reads every attribute. An empty list would mean all of them.
   oidc_read_attributes = ["preferred_username", "name"]
 
+  # No app reads zoneinfo, so no token can rewrite the recovery email. Cognito
+  # stores an empty list as unset, which allows every attribute.
+  client_write_attributes = ["zoneinfo"]
+
   mta_sts_policy = join("\n", concat(
     ["version: STSv1", "mode: ${var.mta_sts_mode}"],
     [for host in var.mx_hosts : "mx: ${host}"],

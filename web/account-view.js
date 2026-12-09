@@ -14,7 +14,49 @@ function facts(rows) {
   );
 }
 
-function signInCard({ session, profile, passkeyHref }) {
+function skeleton() {
+  return el("div", { class: "skeleton", "aria-hidden": "true" });
+}
+
+// A list that reloads after a retry or a confirmed delete and moves focus to its card's heading.
+function deletableList({ heading, fetchItems, renderItems, confirmation, deleteItem, deleted }) {
+  const element = el("div", {});
+
+  const refresh = async () => {
+    try {
+      element.replaceChildren(renderItems(await fetchItems(), remove));
+    } catch (error) {
+      element.replaceChildren(errorState(error.message, retry));
+    }
+  };
+  const load = () => {
+    element.replaceChildren(skeleton());
+    return refresh();
+  };
+  const retry = () => {
+    heading.focus();
+    return load();
+  };
+  const remove = async (item) => {
+    const confirmed = await confirmAction({ ...confirmation(item), confirmLabel: "Delete" });
+    if (!confirmed) {
+      return;
+    }
+    clearNotices();
+    try {
+      await deleteItem(item);
+      announce(deleted(item));
+    } catch (error) {
+      showProblem(error.message);
+    }
+    await refresh();
+    heading.focus();
+  };
+
+  return { element, load, refresh };
+}
+
+function signInCard({ session, profile }) {
   return el(
     "section",
     { class: "card", "aria-labelledby": "signin-title" },
@@ -24,6 +66,55 @@ function signInCard({ session, profile, passkeyHref }) {
       ["Recovery email", profile.recovery ?? "Not set"],
     ]),
     el("p", { class: "hint" }, "Your recovery email is where invitations and password resets are sent."),
+  );
+}
+
+function addedDate(passkey) {
+  return new Date(passkey.created_at).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
+}
+
+// Cognito repeats friendly names, so the time added tells two apart.
+function passkeyTitle(passkey) {
+  return `"${passkey.name}", added ${addedDate(passkey)}`;
+}
+
+function passkeyList(passkeys, onDelete) {
+  if (passkeys.length === 0) {
+    return el("p", { class: "hint" }, "No passkeys yet. You sign in with your password.");
+  }
+  return facts(
+    passkeys.map((passkey) => {
+      const remove = el("button", { type: "button", class: "button", "aria-label": `Delete passkey ${passkeyTitle(passkey)}` }, "Delete");
+      remove.addEventListener("click", () => onDelete(passkey));
+      return [passkey.name, el("div", { class: "entry" }, el("span", {}, `Added ${addedDate(passkey)}`), remove)];
+    }),
+  );
+}
+
+function passkeysCard(api, passkeyHref) {
+  const heading = el("h2", { id: "passkeys-title", tabindex: "-1" }, "Passkeys");
+  const list = deletableList({
+    heading,
+    fetchItems: async () => (await api.passkeys()).passkeys,
+    renderItems: passkeyList,
+    confirmation: (passkey) => ({
+      title: "Delete this passkey?",
+      paragraphs: [
+        `${passkeyTitle(passkey)}.`,
+        "It stops signing you in here. Remove it from the password manager or device that holds it too.",
+        "You can still sign in with your password.",
+      ],
+    }),
+    deleteItem: (passkey) => api.removePasskey(passkey.id),
+    deleted: (passkey) => `Deleted passkey "${passkey.name}".`,
+  });
+
+  list.load();
+  return el(
+    "section",
+    { class: "card", "aria-labelledby": "passkeys-title" },
+    heading,
+    list.element,
     el("p", { class: "actions" }, el("a", { class: "link", href: passkeyHref }, "Add a passkey"), " to sign in without a password."),
     el("p", { class: "hint" }, "Do not add security keys inside webmail. Add passkeys and security keys here, through the portal; webmail signs you in through it."),
   );
@@ -105,20 +196,25 @@ function mailDetails(access, api) {
 }
 
 function mailCard(api) {
+  const heading = el("h2", { id: "mail-title", tabindex: "-1" }, "Mail on your devices");
   const body = el("div", {});
   const load = async () => {
-    body.replaceChildren(el("div", { class: "skeleton", "aria-hidden": "true" }));
+    body.replaceChildren(skeleton());
     try {
       body.replaceChildren(mailDetails(await api.mailPassword(), api));
     } catch (error) {
-      body.replaceChildren(errorState(error.message, load));
+      body.replaceChildren(errorState(error.message, retry));
     }
+  };
+  const retry = () => {
+    heading.focus();
+    return load();
   };
   load();
   return el(
     "section",
     { class: "card", "aria-labelledby": "mail-title" },
-    el("h2", { id: "mail-title" }, "Mail on your devices"),
+    heading,
     el("p", { class: "hint" }, "Use these settings and your mail password in a mail app on your phone or computer."),
     body,
   );
@@ -210,58 +306,34 @@ function aliasList(aliases, onDelete) {
       const remove = el("button", { type: "button", class: "button", "aria-label": `Delete ${alias.address}` }, "Delete");
       remove.addEventListener("click", () => onDelete(alias));
       const label = alias.local_part.slice(0, alias.local_part.lastIndexOf("."));
-      return [label, el("div", { class: "alias" }, el("span", {}, alias.address), el("span", { class: "alias-actions" }, copy, remove))];
+      return [label, el("div", { class: "entry" }, el("span", {}, alias.address), el("span", { class: "entry-actions" }, copy, remove))];
     }),
   );
 }
 
 function aliasesCard(api) {
   const heading = el("h2", { id: "aliases-title", tabindex: "-1" }, "Mail aliases");
-  const list = el("div", {});
+  const list = deletableList({
+    heading,
+    fetchItems: async () => (await api.aliases()).aliases,
+    renderItems: aliasList,
+    confirmation: (alias) => ({ title: "Delete this alias?", paragraphs: [`Mail sent to ${alias.address} will bounce.`] }),
+    deleteItem: (alias) => api.removeAlias(alias.local_part),
+    deleted: (alias) => `Deleted ${alias.address}.`,
+  });
 
-  const refresh = async () => {
-    try {
-      list.replaceChildren(aliasList((await api.aliases()).aliases, remove));
-    } catch (error) {
-      list.replaceChildren(errorState(error.message, load));
-    }
-  };
-  const load = () => {
-    list.replaceChildren(el("div", { class: "skeleton", "aria-hidden": "true" }));
-    return refresh();
-  };
-  const remove = async (alias) => {
-    const confirmed = await confirmAction({
-      title: "Delete this alias?",
-      paragraphs: [`Mail sent to ${alias.address} will bounce.`],
-      confirmLabel: "Delete",
-    });
-    if (!confirmed) {
-      return;
-    }
-    clearNotices();
-    try {
-      await api.removeAlias(alias.local_part);
-      announce(`Deleted ${alias.address}.`);
-    } catch (error) {
-      showProblem(error.message);
-    }
-    await refresh();
-    heading.focus();
-  };
-
-  load();
+  list.load();
   return el(
     "section",
     { class: "card", "aria-labelledby": "aliases-title" },
     heading,
     el("p", { class: "hint" }, "Give each site its own address. Mail to it arrives in your inbox. Reply from the alias to keep your own address private. Delete one to stop its mail."),
-    aliasForm(api, refresh),
-    list,
+    aliasForm(api, list.refresh),
+    list.element,
   );
 }
 
 export function mountAccount(body, { api, session, profile, passkeyHref }) {
-  const cards = [signInCard({ session, profile, passkeyHref }), session.mailApps && mailCard(api), aliasesCard(api)];
+  const cards = [signInCard({ session, profile }), passkeysCard(api, passkeyHref), session.mailApps && mailCard(api), aliasesCard(api)];
   body.replaceChildren(...cards.filter(Boolean));
 }

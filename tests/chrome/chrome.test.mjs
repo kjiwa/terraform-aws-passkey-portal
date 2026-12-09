@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { chromium } from "playwright";
-import { ALIASES, APPS, fakeSession, serve, STATUS_URL } from "./serve.mjs";
+import { ALIASES, APPS, fakeSession, PASSKEYS, serve, STATUS_URL } from "./serve.mjs";
 
 const WIDTHS = [393, 1280];
 const SCHEMES = ["light", "dark"];
@@ -21,6 +21,8 @@ after(async () => {
   await browser?.close();
   server?.close();
 });
+
+const added = (passkey) => new Date(passkey.created_at).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
 
 async function open({ width, scheme, signedIn, path = "/", ready, origin = server.url }) {
   const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme });
@@ -134,6 +136,108 @@ test("deleting an alias warns that its mail bounces", async () => {
   await page.getByRole("button", { name: `Delete ${ALIASES[0].address}` }).click();
   assert.equal(await page.locator("#confirm-body").innerText(), `Mail sent to ${ALIASES[0].address} will bounce.`);
 });
+
+// Opens Account with the passkey API answered by `reply`, recording each call.
+async function openPasskeys(reply, width = 320) {
+  const page = await open({ width, scheme: "light", signedIn: true });
+  const calls = [];
+  await page.route("**/api/me/passkeys**", (route) => {
+    const request = route.request();
+    calls.push(`${request.method()} ${new URL(request.url()).pathname}`);
+    return route.fulfill(reply(request.method(), calls));
+  });
+  await page.goto(`${server.url}/#/account`);
+  await page.waitForSelector("#passkeys-title");
+  return { page, calls, card: page.locator('section[aria-labelledby="passkeys-title"]') };
+}
+
+test("the passkeys card lists each passkey and wraps a long name", async () => {
+  const { card } = await openPasskeys(() => ({ json: { passkeys: PASSKEYS } }));
+  await card.getByText(PASSKEYS[1].name, { exact: true }).waitFor();
+  assert.deepEqual(await card.locator("dt").allInnerTexts(), PASSKEYS.map((passkey) => passkey.name));
+  assert.equal(await card.getByText(/^Added .*2026/).count(), 2);
+  for (const node of await card.locator("dt, dd").all()) {
+    assert.ok(await node.evaluate((el) => el.scrollWidth <= el.clientWidth), "passkey row wraps");
+  }
+  assert.equal(await card.getByRole("link", { name: "Add a passkey" }).count(), 1);
+});
+
+test("deleting a passkey confirms, calls the API and moves focus to the card heading", async () => {
+  const { page, calls, card } = await openPasskeys((method, seen) => {
+    if (method === "DELETE") {
+      return { json: { id: PASSKEYS[1].id } };
+    }
+    return { json: { passkeys: seen.some((call) => call.startsWith("DELETE")) ? PASSKEYS.slice(0, 1) : PASSKEYS } };
+  });
+  await card.getByRole("button", { name: `Delete passkey "${PASSKEYS[1].name}"` }).click();
+  assert.equal(await page.locator("#confirm-title").innerText(), "Delete this passkey?");
+  assert.deepEqual(await page.locator("#confirm-body p").allInnerTexts(), [
+    `"${PASSKEYS[1].name}", added ${added(PASSKEYS[1])}.`,
+    "It stops signing you in here. Remove it from the password manager or device that holds it too.",
+    "You can still sign in with your password.",
+  ]);
+  assert.ok(await page.locator("#confirm-dialog").evaluate((node) => node.scrollWidth <= node.clientWidth), "dialog wraps the name");
+  await page.locator("#confirm-ok").click();
+  await page.waitForFunction(() => document.activeElement.id === "passkeys-title");
+  assert.deepEqual(calls, ["GET /api/me/passkeys", "DELETE /api/me/passkeys/long_two%3D", "GET /api/me/passkeys"]);
+  assert.equal(await card.locator("dt").count(), 1);
+});
+
+test("passkeys that share a name are told apart by the date added", async () => {
+  const twins = PASSKEYS.map((passkey) => ({ ...passkey, name: "Roaming passkey" }));
+  const { page, card } = await openPasskeys(() => ({ json: { passkeys: twins } }));
+  await card.getByText("Roaming passkey", { exact: true }).first().waitFor();
+  const buttons = card.getByRole("button", { name: /^Delete passkey/ });
+  assert.deepEqual(await buttons.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label"))), [
+    `Delete passkey "Roaming passkey", added ${added(PASSKEYS[0])}`,
+    `Delete passkey "Roaming passkey", added ${added(PASSKEYS[1])}`,
+  ]);
+  await buttons.nth(1).click();
+  assert.equal(await page.locator("#confirm-body p").first().innerText(), `"Roaming passkey", added ${added(PASSKEYS[1])}.`);
+});
+
+test("without passkeys the card says the password signs you in", async () => {
+  const { card } = await openPasskeys(() => ({ json: { passkeys: [] } }));
+  await card.getByText("No passkeys yet. You sign in with your password.").waitFor();
+  assert.equal(await card.getByRole("link", { name: "Add a passkey" }).count(), 1);
+});
+
+test("a failed passkey list offers a retry", async () => {
+  const message = "A backing service failed. Try again.";
+  const { calls, card } = await openPasskeys((_method, seen) =>
+    seen.length === 1 ? { status: 502, json: { error: { code: "upstream_failure", message } } } : { json: { passkeys: PASSKEYS } },
+  );
+  await card.getByRole("alert").getByText(message).waitFor();
+  await card.getByRole("button", { name: "Try again" }).click();
+  await card.getByText(PASSKEYS[0].name, { exact: true }).waitFor();
+  assert.equal(calls.length, 2);
+});
+
+for (const [list, heading] of [["passkeys", "passkeys-title"], ["aliases", "aliases-title"]]) {
+  test(`retrying a failed ${list} list moves focus to the card heading`, async () => {
+    const page = await open({ width: 393, scheme: "light", signedIn: true });
+    await page.route(`**/api/me/${list}`, (route) => route.fulfill({ status: 502, json: { error: { code: "upstream_failure", message: "Failed." } } }), { times: 1 });
+    await page.goto(`${server.url}/#/account`);
+    const card = page.locator(`section[aria-labelledby="${heading}"]`);
+    await card.getByRole("button", { name: "Try again" }).click();
+    await card.locator("dt").first().waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.id), heading);
+  });
+}
+
+for (const [name, api, hash, retried, heading] of [
+  ["mail card", "me/mail-password", "account", "section[aria-labelledby=\"mail-title\"] dt", "#mail-title"],
+  ["people list", "people", "people", "#people-body .row[data-handle]", "#people h1"],
+]) {
+  test(`retrying a failed ${name} moves focus to its heading`, async () => {
+    const page = await open({ width: 393, scheme: "light", signedIn: true });
+    await page.route(`**/api/${api}`, (route) => route.fulfill({ status: 502, json: { error: { code: "upstream_failure", message: "Failed." } } }), { times: 1 });
+    await page.goto(`${server.url}/#/${hash}`);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await page.locator(retried).first().waitFor();
+    assert.equal(await page.evaluate((selector) => document.activeElement === document.querySelector(selector), heading), true);
+  });
+}
 
 test("the kit file is self-contained and portable", async () => {
   const css = await (await fetch(`${server.url}/suite.css`)).text();
