@@ -433,3 +433,63 @@ test("mail apps are on unless the environment says false", async () => {
   const world = withAliases({});
   assert.equal((await world.actions.me({ handle: "ada" })).mail_apps, true);
 });
+
+const credential = (id, extra = {}) => ({
+  CredentialId: id,
+  FriendlyCredentialName: `${id} name`,
+  CreatedAt: new Date("2026-01-02T03:04:05Z"),
+  AuthenticatorAttachment: "platform",
+  RelyingPartyId: "example.test",
+  ...extra,
+});
+
+const withPasskeys = () =>
+  createWorld({
+    users: { ada: {} },
+    passkeys: { "ada-token": [credential("one"), credential("two_-=", { AuthenticatorAttachment: undefined })], "bob-token": [credential("three")] },
+  });
+
+const asAda = (world, method, path, token = "ada-token") => world.http(method, path, { claims: { username: "ada" }, token });
+const outcome = (response) => [response.statusCode, JSON.parse(response.body).error?.code];
+
+test("passkeys maps the credentials of the token it is given", async () => {
+  const world = withPasskeys();
+  assert.deepEqual(await world.actions.passkeys({ token: "ada-token" }), {
+    passkeys: [
+      { id: "one", name: "one name", created_at: "2026-01-02T03:04:05.000Z", attachment: "platform" },
+      { id: "two_-=", name: "two_-= name", created_at: "2026-01-02T03:04:05.000Z", attachment: null },
+    ],
+  });
+});
+
+test("passkeys asks for the per-user maximum", async () => {
+  const world = createWorld({ passkeys: { "ada-token": Array.from({ length: 25 }, (_, index) => credential(`key${index}`)) } });
+  assert.equal((await world.actions.passkeys({ token: "ada-token" })).passkeys.length, 20);
+});
+
+test("remove_passkey deletes only the named credential", async () => {
+  const world = withPasskeys();
+  assert.deepEqual(await world.actions.remove_passkey({ token: "ada-token", credential_id: "one" }), { id: "one" });
+  assert.deepEqual(world.passkeys.get("ada-token").map((item) => item.CredentialId), ["two_-="]);
+  assert.equal(world.passkeys.get("bob-token").length, 1);
+});
+
+test("a token without the self-service scope is 401 unauthorized", async () => {
+  const world = withPasskeys();
+  assert.deepEqual(outcome(await asAda(world, "GET", "/api/me/passkeys", "old-token")), [401, "unauthorized"]);
+  assert.deepEqual(outcome(await asAda(world, "DELETE", "/api/me/passkeys/one", "old-token")), [401, "unauthorized"]);
+});
+
+test("a credential the caller does not hold is 404 passkey_not_found", async () => {
+  const world = withPasskeys();
+  assert.deepEqual(outcome(await asAda(world, "DELETE", "/api/me/passkeys/three")), [404, "passkey_not_found"]);
+  assert.equal(world.passkeys.get("bob-token").length, 1);
+});
+
+test("remove_passkey refuses a malformed id before calling Cognito", async () => {
+  const world = withPasskeys();
+  for (const credential_id of [undefined, "", "a b", "a/b", "a%3D", "a".repeat(1025), 7, ["one"]]) {
+    await assert.rejects(world.actions.remove_passkey({ token: "ada-token", credential_id }), refused(400, "invalid_credential"), JSON.stringify(credential_id));
+  }
+  assert.deepEqual(world.calls, []);
+});

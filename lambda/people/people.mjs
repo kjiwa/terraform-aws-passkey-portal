@@ -26,6 +26,8 @@ const ALIAS_FLAGS = {
   may_access_managesieve: false,
   password_use: "none",
 };
+const CREDENTIAL_ID = /^[A-Za-z0-9_=-]{1,1024}$/;
+const PASSKEY_LIMIT = 20;
 const MAIL_ENDPOINTS = {
   imap: "imap.migadu.com:993",
   smtp: "smtp.migadu.com:465",
@@ -51,6 +53,13 @@ export function asPeopleError(error) {
   }
   if (error?.name === "UserNotFoundException") {
     return notFound("user_not_found", "No such person.");
+  }
+  // A token issued without the self-service scope is replaced by signing in again.
+  if (error?.name === "NotAuthorizedException") {
+    return new PeopleError(401, "unauthorized", "Sign in again.");
+  }
+  if (error?.name === "ResourceNotFoundException") {
+    return notFound("passkey_not_found", "You have no such passkey.");
   }
   return new PeopleError(502, "upstream_failure", "A backing service failed. Try again.");
 }
@@ -269,6 +278,26 @@ export function createPeople({ cognito, ssm, migadu, env, random }) {
     return aliasOf(local_part);
   }
 
+  const passkeyOf = (credential) => ({
+    id: credential.CredentialId,
+    name: credential.FriendlyCredentialName,
+    created_at: credential.CreatedAt.toISOString(),
+    attachment: credential.AuthenticatorAttachment ?? null,
+  });
+
+  async function passkeys({ token }) {
+    const { Credentials = [] } = await cognito.ListWebAuthnCredentials({ AccessToken: token, MaxResults: PASSKEY_LIMIT });
+    return { passkeys: Credentials.map(passkeyOf) };
+  }
+
+  async function remove_passkey({ token, credential_id }) {
+    if (typeof credential_id !== "string" || !CREDENTIAL_ID.test(credential_id)) {
+      throw invalid("invalid_credential", "That is not a passkey id.");
+    }
+    await cognito.DeleteWebAuthnCredential({ AccessToken: token, CredentialId: credential_id });
+    return { id: credential_id };
+  }
+
   async function list() {
     const [users, admins, mailboxes] = await Promise.all([
       collect(
@@ -429,6 +458,8 @@ export function createPeople({ cognito, ssm, migadu, env, random }) {
       aliases,
       add_alias,
       remove_alias,
+      passkeys,
+      remove_passkey,
       list,
       add,
       resend,
