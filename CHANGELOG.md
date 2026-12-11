@@ -2,6 +2,24 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.16.0] - 2026-12-11
+
+### Changed
+
+- Home puts "Who can read what" in a full-width row under the art and the apps, so the two columns are about the same height. Stacked, the art follows the content.
+- The loading view is a card the size of the sign-in card, so nothing shifts when the page appears.
+- Passkeys and aliases are rows like the People list, and their loading states are busy regions.
+- Confirmations that delete, disable or replace something use a danger button.
+- Home offers "Add a passkey" unless the person is known to have one.
+- The browser's theme colour is one tag, set from the header before first paint.
+- The not-found pages share one wording. Administrators are called administrators everywhere.
+- The mail settings labels name what each server does before the protocol, and the copy on the passkeys, mail and aliases cards is shorter.
+
+### Fixed
+
+- The invitation dialog no longer promises a link to choose a password: the email carries a temporary password.
+- The People delete confirmation no longer names CryptPad.
+
 ## [0.15.0] - 2026-12-08
 
 ### Added

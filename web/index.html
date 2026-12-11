@@ -5,8 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${suite_name}</title>
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#1e2127" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/suite.css">
@@ -21,13 +19,17 @@
     <div class="suite-slot"></div>
     <nav id="account-nav" aria-label="Account" hidden></nav>
   </header>
+  <script src="/theme-color.js"></script>
   <main>
     <p id="status" class="notice" role="status"></p>
     <p id="problem" class="notice problem" role="alert"></p>
 
-    <section id="loading" data-view aria-busy="true">
-      <h1 tabindex="-1">Loading</h1>
-      <div class="skeleton" aria-hidden="true"></div>
+    <section id="loading" class="gate" data-view aria-busy="true">
+      <div class="gate-art skeleton" aria-hidden="true"></div>
+      <div class="gate-body">
+        <h1 tabindex="-1">Loading</h1>
+        <div class="skeleton" aria-hidden="true"></div>
+      </div>
     </section>
 
     <section id="signed-out" class="gate" data-view hidden>
@@ -41,17 +43,17 @@
     </section>
 
     <section id="home" class="gate" data-view hidden>
-      <img class="gate-art" src="/logo" alt="" width="480" height="240">
       <div class="gate-body">
         <h1 tabindex="-1" id="greeting">Welcome</h1>
         <ul class="tiles" id="tiles"></ul>
         <p class="lede" id="no-apps" hidden>No apps are set up yet.</p>
-        <p class="gate-note"><a data-passkey class="link" href="#">Add a passkey</a> to sign in without a password.</p>
-        <section class="privacy" id="privacy" aria-labelledby="privacy-title" hidden>
-          <h2 id="privacy-title">Who can read what</h2>
-          <ul id="privacy-lines"></ul>
-        </section>
+        <p class="gate-note" id="passkey-note" hidden><a data-passkey class="link" href="#">Add a passkey</a> to sign in without a password.</p>
       </div>
+      <section class="privacy" id="privacy" aria-labelledby="privacy-title" hidden>
+        <h2 id="privacy-title">Who can read what</h2>
+        <ul id="privacy-lines"></ul>
+      </section>
+      <img class="gate-art" src="/logo" alt="" width="480" height="240">
     </section>
 
     %{ if status_url != null ~}
@@ -73,7 +75,7 @@
 
     <section id="not-found" class="gate" data-view hidden>
       <div class="gate-body">
-        <h1 tabindex="-1">That page does not exist</h1>
+        <h1 tabindex="-1">Page not found</h1>
         <p class="lede">Check the address, or go back to the start.</p>
         <a class="button primary" href="#/">Go home</a>
       </div>
@@ -91,7 +93,7 @@
   <dialog id="add-dialog" class="dialog" aria-labelledby="add-title">
     <form id="add-form" class="dialog-body" novalidate>
       <h2 id="add-title">Add a person</h2>
-      <p class="hint">They get an email at their recovery address with a link to choose a password.</p>
+      <p class="hint">They get an email at their recovery address with their username and a temporary password.</p>
 
       <div class="field">
         <label for="add-handle">Username</label>
@@ -123,7 +125,7 @@
       <div id="confirm-body"></div>
       <div class="dialog-actions">
         <button type="submit" value="cancel" id="confirm-cancel" class="button" autofocus>Cancel</button>
-        <button type="submit" value="confirm" id="confirm-ok" class="button primary"></button>
+        <button type="submit" value="confirm" id="confirm-ok" class="button danger"></button>
       </div>
     </form>
   </dialog>

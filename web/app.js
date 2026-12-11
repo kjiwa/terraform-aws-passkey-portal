@@ -1,4 +1,3 @@
-import "./theme-color.js";
 import { mountAccount } from "./account-view.js";
 import { bindAddPerson } from "./add-person.js";
 import { createApi } from "./api.js";
@@ -186,6 +185,25 @@ function renderPrivacy(apps) {
   byId("privacy").hidden = lines.length === 0;
 }
 
+// Without the API, or when the list cannot be read, nothing says whether the
+// person has one, so the note shows. Only the latest answer counts.
+let passkeyCheck = 0;
+
+async function offerPasskey() {
+  const check = ++passkeyCheck;
+  let missing = true;
+  if (session.api) {
+    try {
+      missing = (await session.client.passkeys()).passkeys.length === 0;
+    } catch {
+      missing = true;
+    }
+  }
+  if (check === passkeyCheck) {
+    byId("passkey-note").hidden = !missing;
+  }
+}
+
 function renderSuiteBar(route) {
   showSuiteBar({
     apps: config.apps,
@@ -200,6 +218,7 @@ function renderSuiteBar(route) {
 const VIEWS = {
   home: () => {
     show("home");
+    offerPasskey();
   },
   account: () => {
     show("account");

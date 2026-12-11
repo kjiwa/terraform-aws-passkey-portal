@@ -21,6 +21,13 @@ export const APPS = [
   { name: "Wiki", url: "https://wiki.example.net/" },
 ];
 
+// A household-sized suite: three apps whose text mostly fits one line, for the layout checks.
+export const SUITE_APPS = [
+  { name: "Chat", url: "https://chat.example.net/", description: "Chat with everyone here.", privacy: "Encrypted on your devices. Site administrators can't read it." },
+  { name: "Docs", url: "https://docs.example.net/", description: "Documents, boards and shared folders.", privacy: "Encrypted. Your sign-in unlocks them, so site administrators could open them too." },
+  { name: "Mail", url: "https://mail.example.net/", description: "Mail, contacts and calendar.", privacy: "Our mail provider and site administrators can read it. Open it in webmail only, and put sensitive things in Docs." },
+];
+
 const PEOPLE = [
   { handle: "bartholomew-featherstonehaugh-x", status: "invited", admin: true, mailbox: false, recovery_email: "bartholomew.featherstonehaugh.the.third+recovery@a-very-long-subdomain.example.org" },
   { handle: HANDLE, status: "active", admin: true, mailbox: true, recovery_email: "kai@example.org" },
@@ -40,7 +47,7 @@ export const PASSKEYS = [
   { id: "long_two=", name: `Security key ${"inthedrawerbythefrontdoor".repeat(5)}`, created_at: "2026-03-20T12:00:00.000Z", attachment: null },
 ];
 
-function fixture(path, apps, mailApps) {
+function fixture(path, { apps, mailApps, theme }) {
   const json = (value) => ["json", JSON.stringify(value)];
   const icon = () => ["svg", readFileSync(`${ROOT}/web/brand/icon.svg`)];
   const fixed = {
@@ -51,7 +58,7 @@ function fixture(path, apps, mailApps) {
     "/api/me/mail-password": () => json({ address: `${HANDLE}@example.com`, password: "x".repeat(64), imap: "imap.example.net:993", smtp: "smtp.example.net:465", dav: "dav.example.net:443" }),
     "/api/people": () => json({ people: PEOPLE }),
     "/fonts.css": () => ["css", ""],
-    "/theme.css": () => ["css", readFileSync(`${ROOT}/web/brand/theme.css`)],
+    "/theme.css": () => ["css", `${readFileSync(`${ROOT}/web/brand/theme.css`)}\n${theme}`],
     "/icon.svg": icon,
     "/logo": icon,
   };
@@ -74,11 +81,11 @@ function page(path, statusUrl) {
   return [type, type === "html" ? render(body, statusUrl) : body];
 }
 
-export function serve(port = 0, { statusUrl = STATUS_URL, apps = APPS, mailApps = true } = {}) {
+export function serve(port = 0, { statusUrl = STATUS_URL, apps = APPS, mailApps = true, theme = "" } = {}) {
   const csp = contentSecurityPolicy();
   const server = createServer((request, response) => {
     const path = new URL(request.url, "http://x").pathname;
-    const found = fixture(path, apps, mailApps) ?? page(path, statusUrl);
+    const found = fixture(path, { apps, mailApps, theme }) ?? page(path, statusUrl);
     const [type, body] = found ?? ["html", "not found"];
     response.writeHead(found ? 200 : 404, { "Content-Type": TYPES[type], "Content-Security-Policy": csp, "X-Content-Type-Options": "nosniff" });
     response.end(body);
