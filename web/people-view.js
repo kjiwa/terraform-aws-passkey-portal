@@ -39,12 +39,12 @@ const ACTIONS = {
     done: (handle) => `${quote(handle)} is enabled.`,
   },
   grant: {
-    label: "Make admin",
+    label: "Make administrator",
     run: (api, handle) => api.grantAdmin(handle),
     done: (handle) => `${quote(handle)} is now an administrator.`,
   },
   revoke: {
-    label: "Remove admin",
+    label: "Remove administrator",
     run: (api, handle) => api.revokeAdmin(handle),
     done: (handle) => `${quote(handle)} is no longer an administrator.`,
   },
@@ -56,7 +56,6 @@ const ACTIONS = {
       title: `Delete ${quote(handle)}?`,
       paragraphs: [
         `This removes the mailbox and the portal account for ${quote(handle)}. Their mail is lost and cannot be recovered.`,
-        "Removing them from the CryptPad team is a separate step you do by hand in CryptPad.",
       ],
       confirmLabel: "Delete",
     }),
@@ -95,7 +94,7 @@ function row(person, onSelect) {
         { class: "row-title" },
         el("strong", {}, person.handle),
         badge(STATUS_LABELS[person.status] ?? person.status, person.status),
-        person.admin && badge("Admin", "admin"),
+        person.admin && badge("Administrator", "admin"),
       ),
       el("p", { class: "row-meta" }, `Recovery email: ${person.recovery_email ?? "not set"}`),
       el("p", { class: "row-meta" }, person.mailbox ? "Has a mailbox" : "No mailbox yet"),

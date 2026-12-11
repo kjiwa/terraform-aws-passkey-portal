@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { chromium } from "playwright";
-import { ALIASES, APPS, fakeSession, PASSKEYS, serve, STATUS_URL } from "./serve.mjs";
+import { ALIASES, APPS, fakeSession, PASSKEYS, serve, STATUS_URL, SUITE_APPS } from "./serve.mjs";
 
 const WIDTHS = [393, 1280];
 const SCHEMES = ["light", "dark"];
@@ -24,13 +24,14 @@ after(async () => {
 
 const added = (passkey) => new Date(passkey.created_at).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
 
-async function open({ width, scheme, signedIn, path = "/", ready, origin = server.url }) {
+async function open({ width, scheme, signedIn, path = "/", ready, origin = server.url, setup }) {
   const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme });
   if (signedIn) {
     await context.addInitScript(fakeSession());
   }
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
+  await setup?.(page);
   await page.goto(`${origin}${path}`);
   await page.waitForSelector(ready ?? (signedIn ? ".tile" : "#sign-in:visible"));
   return page;
@@ -118,7 +119,7 @@ for (const mailApps of [true, false]) {
       await page.waitForSelector("#aliases-title");
       await page.getByText(ALIASES[0].address).waitFor();
       assert.equal(await page.locator("#mail-title").count(), mailApps ? 1 : 0);
-      assert.equal(await page.getByText("Do not add security keys inside webmail.").count(), 1);
+      assert.equal(await page.getByText("Add passkeys and security keys here, not in webmail.").count(), 1);
       await page.goto(`${host.url}/#/people`);
       await page.getByRole("button", { name: 'Actions for "kai"' }).click();
       await page.locator('[data-handle="kai"] [data-key="disable"]').click();
@@ -129,6 +130,114 @@ for (const mailApps of [true, false]) {
     }
   });
 }
+
+test("a confirmation that deletes or disables uses the danger button", async () => {
+  for (const scheme of SCHEMES) {
+    const page = await open({ width: 393, scheme, signedIn: true });
+    await page.goto(`${server.url}/#/account`);
+    await page.getByRole("button", { name: `Delete ${ALIASES[0].address}` }).click();
+    await assertToken(page, "backgroundColor", "#confirm-ok", "var(--danger)");
+    await assertToken(page, "color", "#confirm-ok", "var(--on-accent)");
+  }
+});
+
+for (const [name, api, container] of [
+  ["passkeys", "me/passkeys", 'section[aria-labelledby="passkeys-title"]'],
+  ["aliases", "me/aliases", 'section[aria-labelledby="aliases-title"]'],
+  ["mail settings", "me/mail-password", 'section[aria-labelledby="mail-title"]'],
+]) {
+  test(`the ${name} card is busy while it loads`, async () => {
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    const page = await open({
+      width: 393,
+      scheme: "light",
+      signedIn: true,
+      path: "/#/account",
+      ready: container,
+      setup: (target) => target.route(`**/api/${api}`, async (route) => { await held; await route.continue(); }),
+    });
+    await page.locator(`${container} [aria-busy="true"]`).waitFor();
+    release();
+    await page.waitForFunction((selector) => !document.querySelector(`${selector} [aria-busy]`), container);
+  });
+}
+
+for (const [name, reply, shown] of [
+  ["with a passkey", { json: { passkeys: PASSKEYS } }, false],
+  ["without a passkey", { json: { passkeys: [] } }, true],
+  ["when the passkey list fails", { status: 502, json: { error: { code: "upstream_failure", message: "Failed." } } }, true],
+]) {
+  test(`Home ${shown ? "offers" : "does not offer"} to add a passkey ${name}`, async () => {
+    const page = await open({
+      width: 393,
+      scheme: "light",
+      signedIn: true,
+      setup: (target) => target.route("**/api/me/passkeys", (route) => route.fulfill(reply)),
+    });
+    await page.waitForLoadState("networkidle");
+    assert.equal(await page.locator("#home .gate-note:has([data-passkey])").isVisible(), shown);
+  });
+}
+
+test("one theme-color follows the header, in both schemes and on both pages", async () => {
+  for (const scheme of SCHEMES) {
+    for (const [path, ready] of [["/", "#sign-in:visible"], ["/404.html", ".gate"]]) {
+      const page = await open({ width: 393, scheme, signedIn: false, path, ready });
+      const metas = await page.locator('meta[name="theme-color"]').evaluateAll((nodes) => nodes.map((node) => node.content));
+      assert.deepEqual(metas, [await style(page, ".suite-bar", "backgroundColor")], `${path} ${scheme}`);
+    }
+  }
+});
+
+test("the loading card holds the place of the sign-in card", async () => {
+  for (const width of WIDTHS) {
+    const out = await open({ width, scheme: "light", signedIn: false });
+    const card = await rect(out, "#signed-out");
+    const art = await rect(out, "#signed-out .gate-art");
+    const loading = await open({
+      width,
+      scheme: "light",
+      signedIn: false,
+      ready: "#loading:visible",
+      setup: (target) => target.route("**/config.json", () => {}),
+    });
+    near((await rect(loading, "#loading")).width, card.width, "card width");
+    near((await rect(loading, "#loading")).x, card.x, "card left edge");
+    near((await rect(loading, "#loading .gate-art")).width, art.width, "art width");
+    near((await rect(loading, "#loading .gate-art")).height, art.height, "art height");
+  }
+});
+
+for (const scheme of SCHEMES) {
+  test(`Home balances the art against the apps, with privacy below both (${scheme})`, async () => {
+    const host = await serve(0, { apps: SUITE_APPS, theme: ":root { --hero-aspect: 1600 / 1289; }" });
+    try {
+      const page = await open({ width: 1280, scheme, signedIn: true, origin: host.url });
+      await page.waitForLoadState("networkidle");
+      const card = await rect(page, "#home");
+      const art = await rect(page, "#home .gate-art");
+      const body = await rect(page, "#home .gate-body");
+      const privacy = await rect(page, "#privacy");
+      const inset = (await px(page, "var(--space-4)")) + 1;
+      assert.ok(Math.abs(art.height - body.height) <= (await px(page, "var(--space-5)")), `art ${art.height} and body ${body.height}`);
+      assert.ok(privacy.y >= art.y + art.height, "privacy is below the art");
+      assert.ok(privacy.y >= body.y + body.height, "privacy is below the body");
+      near(privacy.x, card.x + inset, "privacy left edge");
+      near(privacy.width, card.width - 2 * inset, "privacy spans the card");
+    } finally {
+      host.close();
+    }
+  });
+}
+
+test("a stacked Home shows the apps before the art, and sign-in shows the art first", async () => {
+  const home = await open({ width: 393, scheme: "light", signedIn: true });
+  const tile = await rect(home, "#home .tiles > li:last-child");
+  assert.ok((await rect(home, "#home .gate-art")).y >= tile.y + tile.height, "art follows the last tile");
+  const out = await open({ width: 393, scheme: "light", signedIn: false });
+  assert.ok((await rect(out, "#signed-out .gate-art")).y < (await rect(out, "#signed-out h1")).y, "art leads sign-in");
+});
 
 test("deleting an alias warns that its mail bounces", async () => {
   const page = await open({ width: 393, scheme: "light", signedIn: true });
@@ -154,9 +263,9 @@ async function openPasskeys(reply, width = 320) {
 test("the passkeys card lists each passkey and wraps a long name", async () => {
   const { card } = await openPasskeys(() => ({ json: { passkeys: PASSKEYS } }));
   await card.getByText(PASSKEYS[1].name, { exact: true }).waitFor();
-  assert.deepEqual(await card.locator("dt").allInnerTexts(), PASSKEYS.map((passkey) => passkey.name));
+  assert.deepEqual(await card.locator(".row strong").allInnerTexts(), PASSKEYS.map((passkey) => passkey.name));
   assert.equal(await card.getByText(/^Added .*2026/).count(), 2);
-  for (const node of await card.locator("dt, dd").all()) {
+  for (const node of await card.locator(".row, .row-main").all()) {
     assert.ok(await node.evaluate((el) => el.scrollWidth <= el.clientWidth), "passkey row wraps");
   }
   assert.equal(await card.getByRole("link", { name: "Add a passkey" }).count(), 1);
@@ -180,7 +289,7 @@ test("deleting a passkey confirms, calls the API and moves focus to the card hea
   await page.locator("#confirm-ok").click();
   await page.waitForFunction(() => document.activeElement.id === "passkeys-title");
   assert.deepEqual(calls, ["GET /api/me/passkeys", "DELETE /api/me/passkeys/long_two%3D", "GET /api/me/passkeys"]);
-  assert.equal(await card.locator("dt").count(), 1);
+  assert.equal(await card.locator(".row").count(), 1);
 });
 
 test("passkeys that share a name are told apart by the date added", async () => {
@@ -220,7 +329,7 @@ for (const [list, heading] of [["passkeys", "passkeys-title"], ["aliases", "alia
     await page.goto(`${server.url}/#/account`);
     const card = page.locator(`section[aria-labelledby="${heading}"]`);
     await card.getByRole("button", { name: "Try again" }).click();
-    await card.locator("dt").first().waitFor();
+    await card.locator(".row[data-id]").first().waitFor();
     assert.equal(await page.evaluate(() => document.activeElement.id), heading);
   });
 }
@@ -396,7 +505,11 @@ for (const width of WIDTHS) {
           const art = await rect(page, `${card} .gate-art`);
           const body = await rect(page, `${card} .gate-body`);
           if (width < 960) {
-            near(body.y, art.y + art.height, `${card} body is below the art`);
+            if (card === "#signed-out") {
+              near(body.y, art.y + art.height, `${card} body is below the art`);
+            } else {
+              assert.ok(art.y >= body.y + body.height, `${card} art is below the body`);
+            }
             near(body.x, art.x, `${card} body and art share an edge`);
           } else {
             near((await rect(page, card)).width, await px(page, "var(--gate-wide)"), `${card} width`);
@@ -422,8 +535,9 @@ for (const width of WIDTHS) {
       });
 
       test("the passkey note reads as one paragraph", async () => {
-        const page = await open({ width, scheme, signedIn: true });
+        const page = await open({ width, scheme, signedIn: true, setup: (target) => target.route("**/api/me/passkeys", (route) => route.fulfill({ json: { passkeys: [] } })) });
         const note = "#home .gate-note:has([data-passkey])";
+        await page.locator(note).waitFor();
         const lineHeight = parseFloat(await page.locator(note).evaluate((el) => getComputedStyle(el).lineHeight));
         const { height } = await rect(page, note);
         near(height, Math.round(height / lineHeight) * lineHeight, "the link adds no height to its line");
@@ -460,10 +574,6 @@ for (const width of WIDTHS) {
         near(card.x, signIn.card.x, "card left edge");
         near(art.width, signIn.art.width, "art width");
         near(art.height, signIn.art.height, "art height");
-        // Side by side, the art is centered on a body whose height differs between the two.
-        if (width < 960) {
-          near(art.y - card.y, signIn.art.y - signIn.card.y, "art offset in the card");
-        }
         const frame = await rect(out, "main");
         const footer = await rect(out, ".gate-footer");
         near(signIn.card.y - frame.y, frame.y + frame.height - footer.y - footer.height, "sign-in card and footer are centered");

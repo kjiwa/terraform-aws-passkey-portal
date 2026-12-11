@@ -12,10 +12,10 @@ export function el(tag, attrs = {}, ...children) {
   return node;
 }
 
-export function skeletonRows(count) {
+export function skeletonRows(count, { short = false } = {}) {
   return el(
     "ul",
-    { class: "rows", "aria-hidden": "true" },
+    { class: short ? "rows short" : "rows", "aria-hidden": "true" },
     ...Array.from({ length: count }, () => el("li", { class: "row skeleton" })),
   );
 }
