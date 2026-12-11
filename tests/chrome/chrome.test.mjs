@@ -180,6 +180,33 @@ for (const [name, reply, shown] of [
   });
 }
 
+test("a slow passkey answer does not overwrite a newer one on Home", async () => {
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  let calls = 0;
+  const page = await open({
+    width: 393,
+    scheme: "light",
+    signedIn: true,
+    setup: (target) =>
+      target.route("**/api/me/passkeys", async (route) => {
+        calls += 1;
+        if (calls === 1) {
+          await held;
+          return route.fulfill({ json: { passkeys: PASSKEYS } });
+        }
+        return route.fulfill({ json: { passkeys: [] } });
+      }),
+  });
+  await page.evaluate(() => { location.hash = "#/account"; });
+  await page.waitForSelector("#passkeys-title");
+  await page.evaluate(() => { location.hash = "#/"; });
+  await page.locator("#home .gate-note:has([data-passkey])").waitFor();
+  release();
+  await page.waitForTimeout(200);
+  assert.equal(await page.locator("#passkey-note").isVisible(), true);
+});
+
 test("one theme-color follows the header, in both schemes and on both pages", async () => {
   for (const scheme of SCHEMES) {
     for (const [path, ready] of [["/", "#sign-in:visible"], ["/404.html", ".gate"]]) {

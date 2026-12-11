@@ -9,8 +9,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Home puts "Who can read what" in a full-width row under the art and the apps, so the two columns are about the same height. Stacked, the art follows the content.
 - The loading view is a card the size of the sign-in card, so nothing shifts when the page appears.
 - Passkeys and aliases are rows like the People list, and their loading states are busy regions.
-- Deleting and disabling confirm with a danger button.
-- Home offers "Add a passkey" only to a person with none.
+- Confirmations that delete, disable or replace something use a danger button.
+- Home offers "Add a passkey" unless the person is known to have one.
 - The browser's theme colour is one tag, set from the header before first paint.
 - The not-found pages share one wording. Administrators are called administrators everywhere.
 - The mail settings labels name what each server does before the protocol, and the copy on the passkeys, mail and aliases cards is shorter.

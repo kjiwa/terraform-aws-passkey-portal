@@ -185,17 +185,23 @@ function renderPrivacy(apps) {
   byId("privacy").hidden = lines.length === 0;
 }
 
-// Without the API nothing says whether the person has one, so the note shows.
+// Without the API, or when the list cannot be read, nothing says whether the
+// person has one, so the note shows. Only the latest answer counts.
+let passkeyCheck = 0;
+
 async function offerPasskey() {
+  const check = ++passkeyCheck;
   let missing = true;
   if (session.api) {
     try {
       missing = (await session.client.passkeys()).passkeys.length === 0;
     } catch {
-      // A list that cannot be read is no reason to withhold the link.
+      missing = true;
     }
   }
-  byId("passkey-note").hidden = !missing;
+  if (check === passkeyCheck) {
+    byId("passkey-note").hidden = !missing;
+  }
 }
 
 function renderSuiteBar(route) {
