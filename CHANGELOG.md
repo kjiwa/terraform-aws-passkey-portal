@@ -2,6 +2,12 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.17.0] - 2026-12-17
+
+### Added
+
+- `matrix_homeserver_url` serves a Matrix client well-known at the apex, so a Matrix app that is given the domain as the account provider finds the chat server.
+
 ## [0.16.0] - 2026-12-11
 
 ### Changed

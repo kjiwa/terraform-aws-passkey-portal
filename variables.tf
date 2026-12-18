@@ -30,6 +30,17 @@ variable "status_url" {
   }
 }
 
+variable "matrix_homeserver_url" {
+  description = "Matrix homeserver for the apex's client well-known, an https:// URL, so a Matrix app such as Element X signs in when given the domain as the account provider; null serves none."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.matrix_homeserver_url == null || can(regex("^https://[^/\\s]\\S*$", var.matrix_homeserver_url))
+    error_message = "matrix_homeserver_url must be an https:// URL, because Matrix apps connect to it and refuse a plain http one."
+  }
+}
+
 variable "apps" {
   description = "Apps the page header and the signed-in tiles link to, keyed by a stable name and listed in key order; Home lists each privacy line after the app's name, under \"Who can read what\"."
   type = map(object({
