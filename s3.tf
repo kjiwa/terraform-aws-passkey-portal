@@ -135,3 +135,16 @@ resource "aws_s3_object" "mta_sts_policy" {
   content_type  = "text/plain; charset=utf-8"
   cache_control = "no-cache"
 }
+
+# Matrix clients look the homeserver up here when given the domain. The default
+# behavior serves it, so it needs no CORS headers: the only web client is the
+# homeserver's own.
+resource "aws_s3_object" "matrix_client" {
+  count = var.matrix_homeserver_url == null ? 0 : 1
+
+  bucket        = aws_s3_bucket.this.id
+  key           = ".well-known/matrix/client"
+  content       = jsonencode({ "m.homeserver" = { base_url = var.matrix_homeserver_url } })
+  content_type  = "application/json"
+  cache_control = "no-cache"
+}

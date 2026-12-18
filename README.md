@@ -12,6 +12,7 @@ Accounts are created through the people backend (`people`) or the AWS CLI. A per
 - A private S3 bucket behind CloudFront with origin access control, HSTS, a strict CSP and TLS 1.2 or later. HSTS lasts two years with `includeSubDomains`, so every subdomain of `domain` must serve HTTPS.
 - One ACM certificate in us-east-1 for the apex, `auth.` and `mta-sts.`.
 - An MTA-STS policy at `https://mta-sts.<domain>/.well-known/mta-sts.txt`. Publish the `_mta-sts` and `_smtp._tls` TXT records from the `dns_records` output.
+- Optionally, a Matrix client well-known at `https://<domain>/.well-known/matrix/client` (`matrix_homeserver_url`), so a person can give Element X the domain as the account provider and be sent to the chat server.
 
 The module has no provider, backend or DNS zone. The caller passes both AWS providers and publishes `dns_records` wherever the domain's DNS lives. That host must accept a CNAME at the zone apex next to the apex MX and TXT records (CNAME flattening, as Cloudflare and Route 53 alias records provide), because the portal and the Cognito custom domain both need the apex to resolve to addresses.
 
@@ -176,6 +177,7 @@ The last test renders the page in Chromium at 393 and 1280 pixels, light and dar
 | [aws_s3_object.config](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_object) | resource |
 | [aws_s3_object.font](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_object) | resource |
 | [aws_s3_object.logo](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_object) | resource |
+| [aws_s3_object.matrix_client](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_object) | resource |
 | [aws_s3_object.mta_sts_policy](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_object) | resource |
 | [aws_s3_object.site](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_object) | resource |
 | [aws_ssm_parameter.migadu_token](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ssm_parameter) | resource |
@@ -206,6 +208,7 @@ The last test renders the page in Chromium at 393 and 1280 pixels, light and dar
 | login\_settings | Managed login style settings as a JSON document, as DescribeManagedLoginBrandingByClient returns them; null keeps Cognito's own style and ignores the icon and logo there. | `string` | `null` | no |
 | logo | Splash image on the sign-in page and managed login's form logo, as base64 bytes in a format a browser and Cognito both accept; null reuses the icon. | ```object({ content_base64 = string format = string })``` | `null` | no |
 | mail\_apps | Let people see and replace their mail password for mail apps on the account page; false leaves webmail, and needs people. | `bool` | `true` | no |
+| matrix\_homeserver\_url | Matrix homeserver for the apex's client well-known, an https:// URL, so a Matrix app such as Element X signs in when given the domain as the account provider; null serves none. | `string` | `null` | no |
 | migadu\_token | Migadu API key the people backend uses, written to SSM without entering state; required when people is set. | `string` | `null` | no |
 | migadu\_token\_version | Increase to write migadu\_token to SSM again, because a write-only value is not compared with what is stored. | `number` | `1` | no |
 | mta\_sts\_max\_age | Seconds a sender may cache the MTA-STS policy. | `number` | `86400` | no |

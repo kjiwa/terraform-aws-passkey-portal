@@ -328,6 +328,56 @@ run "mta_sts_policy_lists_every_mx_host" {
   }
 }
 
+run "matrix_client_well_known_is_served_only_when_asked_for" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = length(aws_s3_object.matrix_client) == 0
+    error_message = "Without matrix_homeserver_url the apex serves no Matrix well-known."
+  }
+}
+
+run "matrix_client_well_known_points_at_the_homeserver" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    matrix_homeserver_url = "https://chat.example.com/"
+  }
+
+  assert {
+    condition     = aws_s3_object.matrix_client[0].key == ".well-known/matrix/client"
+    error_message = "Matrix clients read the client well-known at /.well-known/matrix/client."
+  }
+  assert {
+    condition     = jsondecode(aws_s3_object.matrix_client[0].content) == { "m.homeserver" = { base_url = "https://chat.example.com/" } }
+    error_message = "The well-known names the homeserver."
+  }
+  assert {
+    condition     = aws_s3_object.matrix_client[0].content_type == "application/json"
+    error_message = "Clients parse the well-known as JSON."
+  }
+}
+
+run "rejects_a_matrix_homeserver_url_that_is_not_https" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    matrix_homeserver_url = "http://chat.example.com/"
+  }
+
+  expect_failures = [var.matrix_homeserver_url]
+}
+
 run "dns_records_cover_validation_and_every_host" {
   command = plan
   providers = {
